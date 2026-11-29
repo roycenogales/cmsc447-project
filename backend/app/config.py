@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     cors_origins: list[str] = ["http://localhost:5173", "http://127.0.0.1:5173"]
     # Optional regex for extra allowed origins, e.g. the Vite dev server on a LAN IP.
     cors_origin_regex: str | None = None
+    # First admin account, created on startup only if the users table is empty
+    default_admin_username: str = "admin"
+    default_admin_password: str = "secret"
 
     def database_url_for(self, database: str) -> str:
         # URL.create escapes special characters in the password.

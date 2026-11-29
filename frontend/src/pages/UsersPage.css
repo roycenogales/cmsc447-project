@@ -1,0 +1,155 @@
+.users-page {
+  max-width: 1000px;
+  padding: 24px;
+}
+
+.users-description {
+  color: #555;
+  margin-bottom: 24px;
+}
+
+/* Like the dashboard cards: always white, whatever the system theme */
+.users-card {
+  padding: 24px;
+  margin-bottom: 20px;
+  border: 1px solid #ddd;
+  border-radius: 10px;
+  background: #fff;
+  color: #222;
+}
+
+.users-card h3 {
+  margin: 0 0 16px;
+  font-size: 16px;
+}
+
+.create-user-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 16px;
+}
+
+.create-user-fields label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-weight: 600;
+}
+
+.users-card input,
+.users-card select {
+  padding: 8px;
+  border: 1px solid #999;
+  border-radius: 5px;
+  background: #fff;
+  color: #222;
+  font: inherit;
+}
+
+.users-card button {
+  padding: 8px 12px;
+  border: 1px solid #999;
+  border-radius: 5px;
+  background: #f4f4f2;
+  color: #222;
+  font: inherit;
+  cursor: pointer;
+}
+
+.users-card button[type='submit'] {
+  border-color: #c99200;
+  background: #fdb515;
+  font-weight: 600;
+}
+
+.users-card button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.users-card button.danger {
+  border-color: #d9a3a3;
+  color: #a11d1d;
+}
+
+.role-hint {
+  margin: 10px 0 0;
+  color: #52514e;
+  font-size: 14px;
+}
+
+.users-success {
+  margin: 12px 0 0;
+  color: #006300;
+  font-weight: 500;
+}
+
+.users-error {
+  margin: 12px 0 0;
+  color: #a11d1d;
+  font-weight: 500;
+}
+
+.users-table-wrap {
+  overflow-x: auto;
+}
+
+.users-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.users-table th,
+.users-table td {
+  padding: 10px 12px;
+  border-bottom: 1px solid #e5e5e5;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.users-table thead th {
+  border-bottom: 2px solid #ccc;
+}
+
+.users-table tbody th {
+  font-weight: 600;
+}
+
+.users-table tr.inactive {
+  color: #898781;
+}
+
+.users-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.you-tag {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #fff4d6;
+  color: #6b4e00;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .users-page {
+    padding: 16px;
+  }
+
+  .users-card {
+    padding: 16px;
+  }
+}

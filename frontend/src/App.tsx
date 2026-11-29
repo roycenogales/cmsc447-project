@@ -1,10 +1,12 @@
 import { Route, Routes } from 'react-router-dom'
+import { UPLOAD_ROLES } from './auth/AuthContext'
 import AuthProvider from './auth/AuthProvider'
 import Layout from './components/Layout'
 import RequireAuth from './components/RequireAuth'
 import DashboardPage from './pages/DashboardPage'
 import LoginPage from './pages/LoginPage'
 import UploadPage from './pages/UploadPage'
+import UsersPage from './pages/UsersPage'
 
 export default function App() {
   return (
@@ -19,7 +21,22 @@ export default function App() {
           }
         >
           <Route path="/" element={<DashboardPage />} />
-          <Route path="/upload" element={<UploadPage />} />
+          <Route
+            path="/upload"
+            element={
+              <RequireAuth roles={UPLOAD_ROLES}>
+                <UploadPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/users"
+            element={
+              <RequireAuth roles={['admin']}>
+                <UsersPage />
+              </RequireAuth>
+            }
+          />
         </Route>
       </Routes>
     </AuthProvider>

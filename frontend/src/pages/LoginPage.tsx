@@ -1,11 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, login } from '../api/client'
-import { useAuth } from '../auth/AuthContext'
+import { UPLOAD_ROLES, useAuth } from '../auth/AuthContext'
 import UmbcLogo from '../components/UmbcLogo'
 import './LoginPage.css'
 
-/** Sign-in form. Correct credentials go to the upload page; wrong ones stay here. */
+/** Sign-in form. Uploaders go to the upload page, view-only users to the dashboard. */
 export default function LoginPage() {
   const { signIn } = useAuth()
   const navigate = useNavigate()
@@ -24,9 +24,9 @@ export default function LoginPage() {
     setError('')
 
     try {
-      await login(username, password)
-      signIn(username)
-      navigate('/upload', { replace: true })
+      const result = await login(username, password)
+      signIn({ username: result.username, role: result.role }, password)
+      navigate(UPLOAD_ROLES.includes(result.role) ? '/upload' : '/', { replace: true })
     } catch (caught: unknown) {
       if (caught instanceof ApiError && caught.status === 401) {
         setError('Wrong username or password.')

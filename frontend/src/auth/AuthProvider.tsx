@@ -1,15 +1,22 @@
 import { useMemo, useState, type ReactNode } from 'react'
-import { AuthContext } from './AuthContext'
+import { clearCredentials, setCredentials } from '../api/client'
+import { AuthContext, type SignedInUser } from './AuthContext'
 
 /** Holds the signed-in user in memory only, so a page refresh signs you out. */
 export default function AuthProvider({ children }: { children: ReactNode }) {
-  const [user, setUser] = useState<string | null>(null)
+  const [user, setUser] = useState<SignedInUser | null>(null)
 
   const value = useMemo(
     () => ({
       user,
-      signIn: (username: string) => setUser(username),
-      signOut: () => setUser(null),
+      signIn: (signedIn: SignedInUser, password: string) => {
+        setCredentials(signedIn.username, password)
+        setUser(signedIn)
+      },
+      signOut: () => {
+        clearCredentials()
+        setUser(null)
+      },
     }),
     [user],
   )

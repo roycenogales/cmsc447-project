@@ -4,16 +4,25 @@ from fastapi.testclient import TestClient
 from sqlalchemy.orm import Session
 
 from app.models import WeeklyMetric
+from app.tests.conftest import auth
 
 
-def test_metrics_empty_table_is_404(client: TestClient) -> None:
-    response = client.get("/metrics")
+def test_metrics_requires_sign_in(client: TestClient) -> None:
+    assert client.get("/metrics").status_code == 401
+
+
+def test_metrics_empty_table_is_404(client: TestClient, make_user) -> None:
+    make_user("viewer1", role="viewer")
+    response = client.get("/metrics", auth=auth("viewer1"))
 
     assert response.status_code == 404
     assert response.json() == {"detail": "No metrics found"}
 
 
-def test_metrics_returns_all_rows_newest_week_first(client: TestClient, db_session: Session) -> None:
+def test_metrics_returns_all_rows_newest_week_first(
+    client: TestClient, db_session: Session, make_user
+) -> None:
+    make_user("viewer1", role="viewer")
     db_session.add_all(
         [
             WeeklyMetric(week_start=date(2026, 9, 7), demographic_group="freshman", metric="retention", count=30),
@@ -24,7 +33,7 @@ def test_metrics_returns_all_rows_newest_week_first(client: TestClient, db_sessi
     )
     db_session.flush()
 
-    response = client.get("/metrics")
+    response = client.get("/metrics", auth=auth("viewer1"))
 
     assert response.status_code == 200
     rows = response.json()

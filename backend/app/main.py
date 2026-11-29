@@ -1,15 +1,28 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Depends, Request, Response
+from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.config import settings
-from app.routers import health, metrics, uploads, auth
+from app.database import SessionLocal
+from app.routers import health, metrics, uploads, auth, users
+from app.services.auth import ensure_default_admin
 
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Retriever Essentials Dashboard API")
+
+@asynccontextmanager
+async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+    # Make sure there's an admin to sign in with on a fresh database
+    with SessionLocal() as db:
+        ensure_default_admin(db)
+    yield
+
+
+app = FastAPI(title="Retriever Essentials Dashboard API", lifespan=lifespan)
 
 # Registered before CORSMiddleware so CORS wraps it. Otherwise unhandled errors reach
 # Starlette's outer error handler and the 500 goes out without CORS headers, which the
@@ -36,3 +49,4 @@ app.include_router(uploads.router)
 app.include_router(metrics.router)
 
 app.include_router(auth.router)
+app.include_router(users.router)

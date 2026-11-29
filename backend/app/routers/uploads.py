@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.schemas import UploadErrorResponse, UploadResponse
+from app.services.auth import require_role
 from app.services.ingestion import MAX_UPLOAD_BYTES, CsvValidationError, ingest_metrics_csv
 
 router = APIRouter(prefix="/uploads", tags=["uploads"])
@@ -14,6 +15,8 @@ router = APIRouter(prefix="/uploads", tags=["uploads"])
     "",
     response_model=UploadResponse,
     responses={status.HTTP_400_BAD_REQUEST: {"model": UploadErrorResponse}},
+    # Viewers can't upload
+    dependencies=[Depends(require_role("admin", "contributor"))],
 )
 def upload_csv(file: UploadFile = File(...), db: Session = Depends(get_db)) -> UploadResponse:
     """Upload a CSV with columns week_start, demographic_group, metric, count.

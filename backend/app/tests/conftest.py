@@ -1,4 +1,4 @@
-from collections.abc import Generator
+from collections.abc import Callable, Generator
 from pathlib import Path
 
 import pytest
@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.main import app
+from app.models import User
+from app.services.auth import hash_password
 
 # Tests use a separate database on the same Postgres server so they never touch dev data.
 TEST_DB_NAME = f"{settings.postgres_db}_test"
@@ -64,3 +66,29 @@ def client(db_session: Session) -> Generator[TestClient, None, None]:
     app.dependency_overrides[get_db] = lambda: db_session
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+TEST_PASSWORD = "password123"
+
+
+@pytest.fixture
+def make_user(db_session: Session) -> Callable[..., User]:
+    """Create a user with TEST_PASSWORD. Usage: make_user("alice", role="viewer")."""
+
+    def make(username: str, role: str = "admin", is_active: bool = True) -> User:
+        user = User(
+            username=username,
+            password_hash=hash_password(TEST_PASSWORD),
+            role=role,
+            is_active=is_active,
+        )
+        db_session.add(user)
+        db_session.flush()
+        return user
+
+    return make
+
+
+def auth(username: str, password: str = TEST_PASSWORD) -> tuple[str, str]:
+    """HTTP Basic credentials for TestClient's `auth=` argument."""
+    return (username, password)

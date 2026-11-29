@@ -1,29 +1,49 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../App'
+import { clearCredentials, getHealth } from '../api/client'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  // Credentials live in module state, so reset them between tests
+  clearCredentials()
 })
 
 type MockRoute = { body: unknown; status?: number }
 
-const LOGIN_OK: MockRoute = { body: { message: 'Hello admin, this is the login route!' } }
+function loginAs(username: string, role: string): MockRoute {
+  return { body: { message: `Hello ${username}, this is the login route!`, username, role } }
+}
+
+const LOGIN_OK = loginAs('admin', 'admin')
 
 // Each call gets a fresh Response, since a Response body can only be read once.
-// Login succeeds unless a test overrides '/login/login'.
+// Login succeeds as an admin unless a test overrides '/login/login'.
+// Keys are a path ('/users') or a method and path ('POST /users'); the method form wins.
 function mockFetch(routes: Record<string, MockRoute>) {
   const allRoutes: Record<string, MockRoute> = { '/login/login': LOGIN_OK, ...routes }
-  const fetchMock = vi.fn((input: RequestInfo | URL, _init?: RequestInit) => {
+  const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname
-    const route = allRoutes[path] ?? { body: { detail: 'Not Found' }, status: 404 }
+    const method = init?.method ?? 'GET'
+    const route = allRoutes[`${method} ${path}`] ??
+      allRoutes[path] ?? { body: { detail: 'Not Found' }, status: 404 }
     return Promise.resolve(
       new Response(JSON.stringify(route.body), { status: route.status ?? 200 }),
     )
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
+}
+
+/** Test-only button that navigates like typing a URL. */
+function GoTo({ path }: { path: string }) {
+  const navigate = useNavigate()
+  return (
+    <button type="button" onClick={() => navigate(path)}>
+      Go to {path}
+    </button>
+  )
 }
 
 function renderAt(path: string) {
@@ -60,9 +80,137 @@ test('correct credentials go to the upload page using basic auth', async () => {
   await signIn()
 
   const loginCall = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/login/login'))
-  const headers = loginCall?.[1]?.headers as Record<string, string>
-  expect(headers.Authorization).toBe(`Basic ${btoa('admin:secret')}`)
+  const headers = new Headers(loginCall?.[1]?.headers)
+  expect(headers.get('Authorization')).toBe(`Basic ${btoa('admin:secret')}`)
   expect(screen.getByText('admin')).toBeInTheDocument()
+  expect(screen.getByText('System Administrator')).toBeInTheDocument()
+})
+
+/** The Authorization header sent with the first request to `path`. */
+function authHeaderFor(fetchMock: ReturnType<typeof mockFetch>, path: string) {
+  const call = fetchMock.mock.calls.find(([input]) => new URL(String(input)).pathname === path)
+  return new Headers(call?.[1]?.headers).get('Authorization')
+}
+
+test('requests after sign-in carry the credentials, and sign out stops sending them', async () => {
+  const fetchMock = mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
+  })
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
+  await screen.findByText(/No metrics available yet/)
+
+  expect(authHeaderFor(fetchMock, '/metrics')).toBe(`Basic ${btoa('admin:secret')}`)
+
+  fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+  fetchMock.mockClear()
+  await getHealth()
+
+  expect(authHeaderFor(fetchMock, '/health')).toBeNull()
+})
+
+test('view-only users land on the dashboard without Upload or Users links', async () => {
+  mockFetch({
+    '/login/login': loginAs('leader', 'viewer'),
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
+  })
+  renderAt('/login')
+  submitLogin('leader', 'pass123')
+
+  expect(await screen.findByText(/No metrics available yet/)).toBeInTheDocument()
+  expect(screen.getByText('University Leadership')).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Upload' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+})
+
+test('contributors can upload but do not see the Users page', async () => {
+  mockFetch({
+    '/login/login': loginAs('staff', 'contributor'),
+    '/health': { body: { status: 'ok', database: 'connected' } },
+  })
+  renderAt('/login')
+  submitLogin('staff', 'pass123')
+
+  expect(await screen.findByRole('heading', { name: 'Upload CSV' })).toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
+})
+
+const USERS = [
+  { id: 1, username: 'admin', role: 'admin', is_active: true, created_at: '2026-11-29T12:00:00Z' },
+  { id: 2, username: 'leader', role: 'viewer', is_active: true, created_at: '2026-11-29T12:00:00Z' },
+]
+
+test('admin creates an account from the Users page', async () => {
+  const fetchMock = mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    'GET /users': { body: USERS },
+    'POST /users': {
+      body: { id: 3, username: 'carol', role: 'contributor', is_active: true, created_at: '2026-11-29T13:00:00Z' },
+      status: 201,
+    },
+  })
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Users' }))
+
+  // Existing accounts are listed, and admins can't change their own role
+  expect(await screen.findByRole('rowheader', { name: 'leader' })).toBeInTheDocument()
+  expect(screen.getByLabelText('Role for admin')).toBeDisabled()
+
+  fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'carol' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'carolpass' } })
+  fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'contributor' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+
+  expect(await screen.findByText('Created carol (Department Contributor).')).toBeInTheDocument()
+  expect(screen.getByRole('rowheader', { name: 'carol' })).toBeInTheDocument()
+
+  const createCall = fetchMock.mock.calls.find(([, init]) => init?.method === 'POST')
+  expect(JSON.parse(String(createCall?.[1]?.body))).toEqual({
+    username: 'carol',
+    password: 'carolpass',
+    role: 'contributor',
+  })
+})
+
+test('Users page shows the backend error when a username is taken', async () => {
+  mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    'GET /users': { body: USERS },
+    'POST /users': { body: { detail: 'That username is already taken' }, status: 409 },
+  })
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Users' }))
+  await screen.findByRole('rowheader', { name: 'leader' })
+
+  fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'leader' } })
+  fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'whatever1' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+
+  expect(await screen.findByText('That username is already taken')).toBeInTheDocument()
+})
+
+test('non-admins are sent away from the Users page', async () => {
+  mockFetch({
+    '/login/login': loginAs('staff', 'contributor'),
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
+  })
+  render(
+    <MemoryRouter initialEntries={['/login']}>
+      <App />
+      <GoTo path="/users" />
+    </MemoryRouter>,
+  )
+  submitLogin('staff', 'pass123')
+  await screen.findByRole('heading', { name: 'Upload CSV' })
+
+  // Typing /users in the address bar as a contributor lands on the dashboard instead
+  fireEvent.click(screen.getByRole('button', { name: 'Go to /users' }))
+
+  expect(await screen.findByText(/No metrics available yet/)).toBeInTheDocument()
+  expect(screen.queryByRole('heading', { name: 'Users' })).not.toBeInTheDocument()
 })
 
 test('wrong credentials show an error and stay on the login page', async () => {
