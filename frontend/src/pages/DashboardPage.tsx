@@ -1,4 +1,3 @@
-
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -7,6 +6,19 @@ import {
   isAbortError
 } from '../api/client'
 import type { WeeklyMetric } from '../api/types'
+import DonutChart from '../components/charts/DonutChart'
+import StackedWeekBars from '../components/charts/StackedWeekBars'
+import TrendChart from '../components/charts/TrendChart'
+import {
+  filterRows,
+  formatShare,
+  formatWeek,
+  formatWeekLong,
+  seriesColor,
+  totalsByGroup,
+  uniqueSorted,
+  valuesByWeek
+} from '../dashboard/metrics'
 import './DashboardPage.css'
 
 /** Display useful messages for backend errors. */
@@ -24,14 +36,25 @@ function getErrorMessage(error: unknown): string {
     : 'Unable to load dashboard metrics.'
 }
 
-/** Display weekly metrics for one demographic group and metric as a bar chart. */
+/** "▲ 12% vs Sep 14" comparing the newest week in range to the one before it. */
+function weekOverWeek(current: number, previous: number, previousWeek: string): string {
+  const change = current - previous
+  const arrow = change > 0 ? '▲' : change < 0 ? '▼' : '–'
+  const amount = previous === 0
+    ? Math.abs(change).toLocaleString()
+    : `${Math.round(Math.abs(change / previous) * 100)}%`
+  return `${arrow} ${amount} vs ${formatWeek(previousWeek)}`
+}
+
+/** Weekly metrics as summary numbers, a share-by-group donut, a trend line, and a table. */
 export default function DashboardPage() {
   const [metrics, setMetrics] = useState<WeeklyMetric[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
-  const [selectedGroup, setSelectedGroup] = useState('')
   const [selectedMetric, setSelectedMetric] = useState('')
+  const [selectedFrom, setSelectedFrom] = useState('')
+  const [selectedTo, setSelectedTo] = useState('')
 
   // Retrieve dashboard metrics when the page loads
   useEffect(() => {
@@ -74,52 +97,46 @@ export default function DashboardPage() {
     return () => controller.abort()
   }, [])
 
-  // Get the available demographic groups and metrics from the data
-  const groups = [
-    ...new Set(metrics.map((row) => row.demographic_group))
-  ].sort()
-  const metricNames = [
-    ...new Set(metrics.map((row) => row.metric))
-  ].sort()
+  // Colors come from the full group list, so a group keeps its color across filters
+  const allGroups = uniqueSorted(metrics.map((row) => row.demographic_group))
+  const metricNames = uniqueSorted(metrics.map((row) => row.metric))
 
   // Default to the first available option
-  const currentGroup = groups.includes(selectedGroup)
-    ? selectedGroup
-    : (groups[0] ?? '')
   const currentMetric = metricNames.includes(selectedMetric)
     ? selectedMetric
     : (metricNames[0] ?? '')
 
-  // Rows for the selected group and metric, oldest week first
-  const visibleMetrics = metrics
-    .filter(
-      (row) =>
-        row.demographic_group === currentGroup &&
-        row.metric === currentMetric
-    )
-    .sort(
-      (a, b) => a.week_start.localeCompare(b.week_start)
-    )
-
-  // Table of every week x demographic group for the selected metric
-  const counts = new Map(
+  const weeks = uniqueSorted(
     metrics
       .filter((row) => row.metric === currentMetric)
-      .map((row) => [`${row.week_start}|${row.demographic_group}`, row.count])
+      .map((row) => row.week_start)
   )
-  const tableWeeks = [
-    ...new Set(
-      metrics
-        .filter((row) => row.metric === currentMetric)
-        .map((row) => row.week_start)
-    )
-  ].sort()
+  const currentFrom = weeks.includes(selectedFrom) ? selectedFrom : (weeks[0] ?? '')
+  const currentTo = weeks.includes(selectedTo) ? selectedTo : (weeks[weeks.length - 1] ?? '')
 
-  // Find the largest value for scaling bar widths
-  const largestValue = Math.max(
-    1,
-    ...visibleMetrics.map((row) => row.count)
+  // Everything below the filters reads from this slice
+  const rows = filterRows(metrics, currentMetric, currentFrom, currentTo)
+  const groups = allGroups.filter((group) =>
+    rows.some((row) => row.demographic_group === group)
   )
+  const colors = groups.map((group) => seriesColor(allGroups.indexOf(group)))
+
+  const weekValues = valuesByWeek(rows, groups)
+  const groupTotals = totalsByGroup(rows, groups)
+  const grandTotal = groupTotals.reduce((sum, item) => sum + item.total, 0)
+
+  const latest = weekValues[weekValues.length - 1]
+  const previous = weekValues[weekValues.length - 2]
+  const largestGroup = groupTotals.reduce<(typeof groupTotals)[number] | undefined>(
+    (best, item) => (best === undefined || item.total > best.total ? item : best),
+    undefined
+  )
+
+  const rangeText = weekValues.length === 0
+    ? ''
+    : weekValues.length === 1
+      ? `Week of ${formatWeekLong(weekValues[0].week)}`
+      : `${formatWeekLong(weekValues[0].week)} – ${formatWeekLong(latest.week)}`
 
   return (
     <section className="dashboard-page">
@@ -148,30 +165,10 @@ export default function DashboardPage() {
         </p>
       )}
 
-      {/* Display chart when metrics are available */}
       {!loading && !error && metrics.length > 0 && (
-        <div className="metrics-card">
-
-          <div className="metrics-controls">
-            {/* Demographic group filter */}
-            <label htmlFor="group-filter">
-              Demographic group
-              <select
-                id="group-filter"
-                value={currentGroup}
-                onChange={(event) =>
-                  setSelectedGroup(event.target.value)
-                }
-              >
-                {groups.map((group) => (
-                  <option key={group} value={group}>
-                    {group}
-                  </option>
-                ))}
-              </select>
-            </label>
-
-            {/* Metric filter */}
+        <>
+          {/* Filters apply to every number and chart below */}
+          <div className="dashboard-filters">
             <label htmlFor="metric-filter">
               Metric
               <select
@@ -188,113 +185,151 @@ export default function DashboardPage() {
                 ))}
               </select>
             </label>
+
+            <label htmlFor="from-filter">
+              From week
+              <select
+                id="from-filter"
+                value={currentFrom}
+                onChange={(event) =>
+                  setSelectedFrom(event.target.value)
+                }
+              >
+                {weeks.map((week) => (
+                  <option key={week} value={week}>
+                    {formatWeekLong(week)}
+                  </option>
+                ))}
+              </select>
+            </label>
+
+            <label htmlFor="to-filter">
+              To week
+              <select
+                id="to-filter"
+                value={currentTo}
+                onChange={(event) =>
+                  setSelectedTo(event.target.value)
+                }
+              >
+                {weeks.map((week) => (
+                  <option key={week} value={week}>
+                    {formatWeekLong(week)}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
-          <h3>
-            {currentMetric} by Week — {currentGroup}
-          </h3>
+          {/* Summary numbers */}
+          <dl className="stat-tiles">
+            <div className="stat-tile stat-tile-hero">
+              <dt>Total {currentMetric}</dt>
+              <dd className="stat-value">{grandTotal.toLocaleString()}</dd>
+              <dd className="stat-note">{rangeText}</dd>
+            </div>
 
-          {visibleMetrics.length === 0 && (
-            <p role="status">
-              No {currentMetric} data for {currentGroup}.
-            </p>
-          )}
+            <div className="stat-tile">
+              <dt>Latest week</dt>
+              <dd className="stat-value">{latest ? latest.total.toLocaleString() : '—'}</dd>
+              <dd className="stat-note">
+                {latest && previous
+                  ? weekOverWeek(latest.total, previous.total, previous.week)
+                  : latest
+                    ? `Week of ${formatWeek(latest.week)}`
+                    : ''}
+              </dd>
+            </div>
 
-          {/* Bar chart */}
-          <ol
-            className="metric-bars"
-            aria-label={`${currentMetric} for ${currentGroup} by reporting week`}
-          >
-            {visibleMetrics.map((row) => {
-              const value = row.count
+            <div className="stat-tile">
+              <dt>Largest group</dt>
+              <dd className="stat-value stat-value-text">{largestGroup?.group ?? '—'}</dd>
+              <dd className="stat-note">
+                {largestGroup ? `${formatShare(largestGroup.total, grandTotal)} of total` : ''}
+              </dd>
+            </div>
 
-              const barWidth = Math.max(
-                0,
-                (value / largestValue) * 100
-              )
+            <div className="stat-tile">
+              <dt>Weeks reported</dt>
+              <dd className="stat-value">{weekValues.length}</dd>
+              <dd className="stat-note">
+                {groups.length} {groups.length === 1 ? 'group' : 'groups'}
+              </dd>
+            </div>
+          </dl>
 
-              return (
-                <li
-                  className="metric-row"
-                  key={row.id}
-                >
-                  {/* Week label */}
-                  <span className="metric-week">
-                    {row.week_start}
-                  </span>
+          <div className="dashboard-grid">
+            {/* Share of the total by group */}
+            <article className="metrics-card">
+              <h3>{currentMetric} by demographic group</h3>
+              <DonutChart
+                totalLabel={`${currentMetric} by demographic group`}
+                slices={groupTotals.map((item, index) => ({
+                  label: item.group,
+                  value: item.total,
+                  color: colors[index]
+                }))}
+              />
+            </article>
 
-                  {/* Bar */}
-                  <div
-                    className="metric-track"
-                    aria-hidden="true"
-                  >
-                    <div
-                      className="metric-fill"
-                      style={{
-                        width: `${barWidth}%`
-                      }}
-                    />
-                  </div>
+            {/* Trend per group */}
+            <article className="metrics-card">
+              <h3>{currentMetric} over time</h3>
+              <TrendChart
+                weeks={weekValues}
+                groups={groups}
+                colors={colors}
+                label={`${currentMetric} by week for each demographic group`}
+              />
+            </article>
+          </div>
 
-                  {/* Actual value */}
-                  <span className="metric-value">
-                    {value.toLocaleString()}
-                  </span>
-                </li>
-              )
-            })}
-          </ol>
+          {/* Weekly totals split by group */}
+          <article className="metrics-card">
+            <h3>Weekly {currentMetric}</h3>
+            <StackedWeekBars
+              weeks={weekValues}
+              groups={groups}
+              colors={colors}
+              label={`Weekly ${currentMetric} split by demographic group`}
+            />
+          </article>
 
-          {/* Every value for the selected metric */}
-          <div className="metric-table-wrap">
-            <table className="metric-table">
-              <caption>
-                All {currentMetric} values by week and demographic group
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Week</th>
-                  {groups.map((group) => (
-                    <th
-                      scope="col"
-                      key={group}
-                      className={group === currentGroup ? 'selected' : undefined}
-                    >
-                      {group}
-                    </th>
-                  ))}
-                  <th scope="col" className="total">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {tableWeeks.map((week) => {
-                  const values = groups.map((group) =>
-                    counts.get(`${week}|${group}`)
-                  )
-                  const total = values.reduce<number>(
-                    (sum, value) => sum + (value ?? 0),
-                    0
-                  )
-
-                  return (
-                    <tr key={week}>
-                      <th scope="row">{week}</th>
-                      {values.map((value, index) => (
-                        <td
-                          key={groups[index]}
-                          className={groups[index] === currentGroup ? 'selected' : undefined}
-                        >
+          {/* Every value in the selected range */}
+          <article className="metrics-card">
+            <div className="metric-table-wrap">
+              <table className="metric-table">
+                <caption>
+                  All {currentMetric} values by week and demographic group
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Week</th>
+                    {groups.map((group) => (
+                      <th scope="col" key={group}>
+                        {group}
+                      </th>
+                    ))}
+                    <th scope="col" className="total">Total</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {weekValues.map((week) => (
+                    <tr key={week.week}>
+                      <th scope="row">{week.week}</th>
+                      {week.values.map((value, index) => (
+                        <td key={groups[index]}>
                           {value === undefined ? '—' : value.toLocaleString()}
                         </td>
                       ))}
-                      <td className="total">{total.toLocaleString()}</td>
+                      <td className="total">{week.total.toLocaleString()}</td>
                     </tr>
-                  )
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </>
       )}
     </section>
   )

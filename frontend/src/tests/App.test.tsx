@@ -116,6 +116,52 @@ test('dashboard shows health and metrics from separate requests', async () => {
   expect(await screen.findByText(/No metrics available yet/)).toBeInTheDocument()
 })
 
+const METRICS = [
+  { id: 1, week_start: '2026-09-14', demographic_group: 'graduate', metric: 'visits', count: 25 },
+  { id: 2, week_start: '2026-09-14', demographic_group: 'undergraduate', metric: 'visits', count: 75 },
+  { id: 3, week_start: '2026-09-07', demographic_group: 'graduate', metric: 'visits', count: 20 },
+  { id: 4, week_start: '2026-09-07', demographic_group: 'undergraduate', metric: 'visits', count: 60 },
+  { id: 5, week_start: '2026-09-07', demographic_group: 'graduate', metric: 'retention', count: 14 },
+]
+
+async function openDashboardWithMetrics() {
+  mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/metrics': { body: METRICS },
+  })
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
+  // Metrics are listed alphabetically, so retention is selected first
+  await screen.findByRole('heading', { name: 'retention by demographic group' })
+  fireEvent.change(screen.getByLabelText('Metric'), { target: { value: 'visits' } })
+}
+
+test('dashboard summarizes the selected metric', async () => {
+  await openDashboardWithMetrics()
+
+  // Total, latest week, and change from the week before
+  expect(screen.getByText('Total visits').nextElementSibling).toHaveTextContent('180')
+  expect(screen.getByText('Latest week').nextElementSibling).toHaveTextContent('100')
+  expect(screen.getByText('▲ 25% vs Sep 7')).toBeInTheDocument()
+  expect(screen.getByText('Largest group').nextElementSibling).toHaveTextContent('undergraduate')
+  expect(screen.getByText('75% of total')).toBeInTheDocument()
+
+  // Donut legend shows each group's total and share
+  expect(screen.getByLabelText('undergraduate: 135 (75%)')).toBeInTheDocument()
+  expect(screen.getByLabelText('graduate: 45 (25%)')).toBeInTheDocument()
+})
+
+test('dashboard filters by metric and week range', async () => {
+  await openDashboardWithMetrics()
+
+  fireEvent.change(screen.getByLabelText('To week'), { target: { value: '2026-09-07' } })
+  expect(screen.getByText('Total visits').nextElementSibling).toHaveTextContent('80')
+
+  fireEvent.change(screen.getByLabelText('Metric'), { target: { value: 'retention' } })
+  expect(screen.getByText('Total retention').nextElementSibling).toHaveTextContent('14')
+  expect(screen.queryByLabelText(/^undergraduate:/)).not.toBeInTheDocument()
+})
+
 test('upload shows readable messages for FastAPI validation errors', async () => {
   mockFetch({
     '/health': { body: { status: 'ok', database: 'connected' } },
