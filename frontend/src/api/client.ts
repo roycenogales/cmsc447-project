@@ -1,8 +1,10 @@
-
 import type {
   HealthResponse,
   LoginResponse,
+  NewUser,
   UploadResult,
+  User,
+  UserChanges,
   WeeklyMetric
 } from './types'
 
@@ -37,8 +39,30 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback
 }
 
+function basicAuthHeader(username: string, password: string): string {
+  // btoa only accepts Latin-1, so encode to UTF-8 bytes first instead of letting it throw
+  const bytes = new TextEncoder().encode(`${username}:${password}`)
+  return `Basic ${btoa(String.fromCharCode(...bytes))}`
+}
+
+// HTTP Basic credentials sent with every request after sign-in. Kept in memory only,
+// so a page refresh signs you out.
+let authHeader: string | null = null
+
+export function setCredentials(username: string, password: string): void {
+  authHeader = basicAuthHeader(username, password)
+}
+
+export function clearCredentials(): void {
+  authHeader = null
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, init)
+  const headers = new Headers(init?.headers)
+  if (authHeader && !headers.has('Authorization')) {
+    headers.set('Authorization', authHeader)
+  }
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers })
   const body = await response.json().catch(() => null)
   if (!response.ok) {
     throw new ApiError(response.status, errorMessage(body, response.statusText))
@@ -52,11 +76,8 @@ export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
 
 /** Check a username and password with HTTP Basic auth. A 401 means the credentials are wrong. */
 export function login(username: string, password: string): Promise<LoginResponse> {
-  // btoa only accepts Latin-1, so encode to UTF-8 bytes first instead of letting it throw
-  const bytes = new TextEncoder().encode(`${username}:${password}`)
-  const token = btoa(String.fromCharCode(...bytes))
   return request<LoginResponse>('/login/login', {
-    headers: { Authorization: `Basic ${token}` },
+    headers: { Authorization: basicAuthHeader(username, password) },
   })
 }
 
@@ -70,4 +91,31 @@ export function uploadCsv(file: File): Promise<UploadResult> {
   const form = new FormData()
   form.append('file', file)
   return request<UploadResult>('/uploads', { method: 'POST', body: form })
+}
+
+// Account management. Admin only; other roles get a 403.
+
+export function listUsers(signal?: AbortSignal): Promise<User[]> {
+  return request<User[]>('/users', { signal })
+}
+
+/** A 409 means the username is taken; a 422 lists what's wrong with the input. */
+export function createUser(user: NewUser): Promise<User> {
+  return request<User>('/users', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(user),
+  })
+}
+
+export function updateUser(id: number, changes: UserChanges): Promise<User> {
+  return request<User>(`/users/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(changes),
+  })
+}
+
+export function deleteUser(id: number): Promise<void> {
+  return request<void>(`/users/${id}`, { method: 'DELETE' })
 }

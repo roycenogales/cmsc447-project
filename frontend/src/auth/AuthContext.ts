@@ -1,9 +1,16 @@
 import { createContext, useContext } from 'react'
+import type { Role } from '../api/types'
+
+export interface SignedInUser {
+  username: string
+  role: Role
+}
 
 export interface AuthState {
-  /** Username of the signed-in user, or null when signed out. */
-  user: string | null
-  signIn: (username: string) => void
+  /** The signed-in user, or null when signed out. */
+  user: SignedInUser | null
+  /** Remember the user and send their credentials with every API request. */
+  signIn: (user: SignedInUser, password: string) => void
   signOut: () => void
 }
 
@@ -14,3 +21,19 @@ export function useAuth(): AuthState {
   if (!auth) throw new Error('useAuth must be used inside <AuthProvider>')
   return auth
 }
+
+/** Display names for each account level. */
+export const ROLE_LABELS: Record<Role, string> = {
+  admin: 'System Administrator',
+  contributor: 'Department Contributor',
+  viewer: 'University Leadership',
+}
+
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  admin: 'Everything, including managing accounts',
+  contributor: 'View the dashboard and upload data',
+  viewer: 'View the dashboard only',
+}
+
+/** Roles allowed to upload data. */
+export const UPLOAD_ROLES: Role[] = ['admin', 'contributor']
