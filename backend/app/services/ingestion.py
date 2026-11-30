@@ -1,7 +1,8 @@
 """CSV ingestion for weekly_metrics.
 
 Demo format only: one CSV with exactly the columns week_start, demographic_group,
-metric, count. Per-office column mapping will live in services/mappings/ later.
+metric, count. The department (office) is chosen in the upload form, not the file.
+Per-office column mapping will live in services/mappings/ later.
 """
 
 import csv
@@ -55,17 +56,18 @@ class MetricRow:
         return (self.week_start, self.demographic_group, self.metric)
 
 
-def ingest_metrics_csv(db: Session, filename: str | None, content: bytes) -> int:
-    """Validate the whole file, then insert every row in one transaction.
+def ingest_metrics_csv(db: Session, filename: str | None, content: bytes, office_id: int) -> int:
+    """Validate the whole file, then insert every row for one office in one transaction.
 
     All-or-nothing: raises CsvValidationError and inserts nothing if any row is bad
     or duplicates data that's already loaded. Returns the number of rows inserted.
     """
     rows = parse_metrics_csv(filename, content)
-    _reject_existing_rows(db, rows)
+    _reject_existing_rows(db, rows, office_id)
 
     db.add_all(
         WeeklyMetric(
+            office_id=office_id,
             week_start=r.week_start,
             demographic_group=r.demographic_group,
             metric=r.metric,
@@ -200,13 +202,17 @@ def _parse_row(row_number: int, record: dict[str, str], errors: list[CsvError]) 
     return MetricRow(row_number, week_start, record["demographic_group"], record["metric"], count)
 
 
-def _reject_existing_rows(db: Session, rows: list[MetricRow]) -> None:
-    """Re-uploading a week would double its counts, so reject rows that are already loaded."""
+def _reject_existing_rows(db: Session, rows: list[MetricRow], office_id: int) -> None:
+    """Re-uploading a week would double its counts, so reject rows that this office already loaded.
+
+    Other offices reporting the same week, group, and metric is fine.
+    """
     keys = [r.key for r in rows]
     existing = set(
         db.execute(
             select(WeeklyMetric.week_start, WeeklyMetric.demographic_group, WeeklyMetric.metric).where(
-                tuple_(WeeklyMetric.week_start, WeeklyMetric.demographic_group, WeeklyMetric.metric).in_(keys)
+                WeeklyMetric.office_id == office_id,
+                tuple_(WeeklyMetric.week_start, WeeklyMetric.demographic_group, WeeklyMetric.metric).in_(keys),
             )
         ).tuples()
     )

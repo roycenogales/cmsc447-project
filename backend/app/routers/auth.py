@@ -14,4 +14,5 @@ def login(user: User = Depends(authenticate_user)) -> LoginResponse:
         message=f"Hello {user.username}, this is the login route!",
         username=user.username,
         role=user.role,
+        office_id=user.office_id,
     )

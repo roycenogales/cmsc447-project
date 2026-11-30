@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../App'
@@ -12,9 +12,14 @@ afterEach(() => {
 
 type MockRoute = { body: unknown; status?: number }
 
-function loginAs(username: string, role: string): MockRoute {
-  return { body: { message: `Hello ${username}, this is the login route!`, username, role } }
+function loginAs(username: string, role: string, office_id: number | null = null): MockRoute {
+  return { body: { message: `Hello ${username}, this is the login route!`, username, role, office_id } }
 }
+
+const OFFICES = [
+  { id: 1, name: 'Retriever Essentials' },
+  { id: 2, name: 'Career Center' },
+]
 
 const LOGIN_OK = loginAs('admin', 'admin')
 
@@ -22,7 +27,11 @@ const LOGIN_OK = loginAs('admin', 'admin')
 // Login succeeds as an admin unless a test overrides '/login/login'.
 // Keys are a path ('/users') or a method and path ('POST /users'); the method form wins.
 function mockFetch(routes: Record<string, MockRoute>) {
-  const allRoutes: Record<string, MockRoute> = { '/login/login': LOGIN_OK, ...routes }
+  const allRoutes: Record<string, MockRoute> = {
+    '/login/login': LOGIN_OK,
+    '/offices': { body: OFFICES },
+    ...routes,
+  }
   const fetchMock = vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname
     const method = init?.method ?? 'GET'
@@ -127,7 +136,7 @@ test('view-only users land on the dashboard without Upload or Users links', asyn
 
 test('contributors can upload but do not see the Users page', async () => {
   mockFetch({
-    '/login/login': loginAs('staff', 'contributor'),
+    '/login/login': loginAs('staff', 'contributor', 2),
     '/health': { body: { status: 'ok', database: 'connected' } },
   })
   renderAt('/login')
@@ -138,8 +147,8 @@ test('contributors can upload but do not see the Users page', async () => {
 })
 
 const USERS = [
-  { id: 1, username: 'admin', role: 'admin', is_active: true, created_at: '2026-11-29T12:00:00Z' },
-  { id: 2, username: 'leader', role: 'viewer', is_active: true, created_at: '2026-11-29T12:00:00Z' },
+  { id: 1, username: 'admin', role: 'admin', office_id: null, is_active: true, created_at: '2026-11-29T12:00:00Z' },
+  { id: 2, username: 'leader', role: 'viewer', office_id: null, is_active: true, created_at: '2026-11-29T12:00:00Z' },
 ]
 
 test('admin creates an account from the Users page', async () => {
@@ -147,7 +156,7 @@ test('admin creates an account from the Users page', async () => {
     '/health': { body: { status: 'ok', database: 'connected' } },
     'GET /users': { body: USERS },
     'POST /users': {
-      body: { id: 3, username: 'carol', role: 'contributor', is_active: true, created_at: '2026-11-29T13:00:00Z' },
+      body: { id: 3, username: 'carol', role: 'contributor', office_id: 1, is_active: true, created_at: '2026-11-29T13:00:00Z' },
       status: 201,
     },
   })
@@ -161,6 +170,7 @@ test('admin creates an account from the Users page', async () => {
   fireEvent.change(screen.getByLabelText('Username'), { target: { value: 'carol' } })
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'carolpass' } })
   fireEvent.change(screen.getByLabelText('Role'), { target: { value: 'contributor' } })
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '1' } })
   fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
 
   expect(await screen.findByText('Created carol (Department Contributor).')).toBeInTheDocument()
@@ -171,6 +181,7 @@ test('admin creates an account from the Users page', async () => {
     username: 'carol',
     password: 'carolpass',
     role: 'contributor',
+    office_id: 1,
   })
 })
 
@@ -193,7 +204,7 @@ test('Users page shows the backend error when a username is taken', async () => 
 
 test('non-admins are sent away from the Users page', async () => {
   mockFetch({
-    '/login/login': loginAs('staff', 'contributor'),
+    '/login/login': loginAs('staff', 'contributor', 2),
     '/health': { body: { status: 'ok', database: 'connected' } },
     '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
   })
@@ -265,11 +276,11 @@ test('dashboard shows health and metrics from separate requests', async () => {
 })
 
 const METRICS = [
-  { id: 1, week_start: '2026-09-14', demographic_group: 'graduate', metric: 'visits', count: 25 },
-  { id: 2, week_start: '2026-09-14', demographic_group: 'undergraduate', metric: 'visits', count: 75 },
-  { id: 3, week_start: '2026-09-07', demographic_group: 'graduate', metric: 'visits', count: 20 },
-  { id: 4, week_start: '2026-09-07', demographic_group: 'undergraduate', metric: 'visits', count: 60 },
-  { id: 5, week_start: '2026-09-07', demographic_group: 'graduate', metric: 'retention', count: 14 },
+  { id: 1, office_id: 1, week_start: '2026-09-14', demographic_group: 'graduate', metric: 'visits', count: 25 },
+  { id: 2, office_id: 1, week_start: '2026-09-14', demographic_group: 'undergraduate', metric: 'visits', count: 75 },
+  { id: 3, office_id: 1, week_start: '2026-09-07', demographic_group: 'graduate', metric: 'visits', count: 20 },
+  { id: 4, office_id: 1, week_start: '2026-09-07', demographic_group: 'undergraduate', metric: 'visits', count: 60 },
+  { id: 5, office_id: 1, week_start: '2026-09-07', demographic_group: 'graduate', metric: 'retention', count: 14 },
 ]
 
 async function openDashboardWithMetrics() {
@@ -319,10 +330,156 @@ test('upload shows readable messages for FastAPI validation errors', async () =>
     },
   })
   await signIn()
+  await screen.findByRole('option', { name: 'Retriever Essentials' })
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '1' } })
 
   const file = new File(['a,b\n1,2'], 'data.csv', { type: 'text/csv' })
   fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } })
   fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
 
   expect(await screen.findByText('Field required')).toBeInTheDocument()
+})
+
+test('admins must choose a department before uploading; there is no default', async () => {
+  mockFetch({ '/health': { body: { status: 'ok', database: 'connected' } } })
+  await signIn()
+  await screen.findByRole('option', { name: 'Retriever Essentials' })
+
+  const file = new File(['a,b\n1,2'], 'data.csv', { type: 'text/csv' })
+  fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } })
+
+  expect(screen.getByLabelText('Department')).toHaveValue('')
+  expect(screen.getByRole('button', { name: 'Upload' })).toBeDisabled()
+
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '2' } })
+  expect(screen.getByRole('button', { name: 'Upload' })).toBeEnabled()
+})
+
+// Departments
+
+// The same week and group reported by a second department
+const CAREER_CENTER_METRICS = [
+  { id: 6, office_id: 2, week_start: '2026-09-14', demographic_group: 'graduate', metric: 'visits', count: 5 },
+]
+
+test('dashboard adds departments together and filters to one', async () => {
+  mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/metrics': { body: [...METRICS, ...CAREER_CENTER_METRICS] },
+  })
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
+  await screen.findByLabelText('Department')
+  fireEvent.change(screen.getByLabelText('Metric'), { target: { value: 'visits' } })
+
+  // All departments: 180 from Retriever Essentials + 5 from Career Center
+  expect(screen.getByText('Total visits').nextElementSibling).toHaveTextContent('185')
+  expect(screen.getByLabelText('graduate: 50 (27%)')).toBeInTheDocument()
+
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '2' } })
+  expect(screen.getByText('Total visits').nextElementSibling).toHaveTextContent('5')
+
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '1' } })
+  expect(screen.getByText('Total visits').nextElementSibling).toHaveTextContent('180')
+})
+
+test('dashboard says so when a department has no data yet', async () => {
+  mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/metrics': { body: METRICS },
+  })
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
+  await screen.findByLabelText('Department')
+
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '2' } })
+
+  expect(screen.getByText('No data has been uploaded for Career Center yet.')).toBeInTheDocument()
+})
+
+test('contributors see their own department on the dashboard with no department filter', async () => {
+  mockFetch({
+    '/login/login': loginAs('staff', 'contributor', 2),
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/metrics': { body: CAREER_CENTER_METRICS },
+  })
+  renderAt('/login')
+  submitLogin('staff', 'pass123')
+  await screen.findByRole('heading', { name: 'Upload CSV' })
+  fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
+
+  expect(await screen.findByText('Weekly service activity for Career Center.')).toBeInTheDocument()
+  expect(screen.queryByLabelText('Department')).not.toBeInTheDocument()
+})
+
+test('upload sends the chosen department', async () => {
+  const fetchMock = mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    '/uploads': { body: { rows_inserted: 4 } },
+  })
+  await signIn()
+  // Admins can pick any department
+  await screen.findByRole('option', { name: 'Career Center' })
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '2' } })
+
+  const file = new File(['a,b\n1,2'], 'data.csv', { type: 'text/csv' })
+  fireEvent.change(screen.getByLabelText('CSV file'), { target: { files: [file] } })
+  fireEvent.click(screen.getByRole('button', { name: 'Upload' }))
+
+  expect(await screen.findByText('Inserted 4 rows for Career Center.')).toBeInTheDocument()
+  const uploadCall = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/uploads'))
+  const form = uploadCall?.[1]?.body
+  expect(form).toBeInstanceOf(FormData)
+  expect((form as FormData).get('office_id')).toBe('2')
+})
+
+test('contributors upload only to their own department', async () => {
+  mockFetch({
+    '/login/login': loginAs('staff', 'contributor', 2),
+    '/health': { body: { status: 'ok', database: 'connected' } },
+  })
+  renderAt('/login')
+  submitLogin('staff', 'pass123')
+  await screen.findByRole('option', { name: 'Career Center' })
+
+  const select = screen.getByLabelText('Department')
+  expect(select).toHaveValue('2')
+  expect(select).toBeDisabled()
+})
+
+test('admins see the Departments page and can add one', async () => {
+  mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    'POST /offices': { body: { id: 3, name: 'Counseling Center' }, status: 201 },
+  })
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Departments' }))
+  expect(await screen.findByRole('rowheader', { name: 'Career Center' })).toBeInTheDocument()
+
+  fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Counseling Center' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add department' }))
+
+  expect(await screen.findByText('Added Counseling Center.')).toBeInTheDocument()
+  expect(screen.getByRole('rowheader', { name: 'Counseling Center' })).toBeInTheDocument()
+})
+
+test('deleting a department in use shows why it was refused', async () => {
+  mockFetch({
+    '/health': { body: { status: 'ok', database: 'connected' } },
+    'DELETE /offices/1': {
+      body: { detail: "This department has uploaded data, so it can't be deleted" },
+      status: 409,
+    },
+  })
+  vi.stubGlobal('confirm', () => true)
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Departments' }))
+  const row = (await screen.findByRole('rowheader', { name: 'Retriever Essentials' })).closest('tr')!
+
+  fireEvent.click(within(row).getByRole('button', { name: 'Delete' }))
+
+  expect(
+    await screen.findByText("Retriever Essentials: This department has uploaded data, so it can't be deleted"),
+  ).toBeInTheDocument()
+  expect(screen.getByRole('rowheader', { name: 'Retriever Essentials' })).toBeInTheDocument()
 })

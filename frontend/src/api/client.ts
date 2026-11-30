@@ -2,6 +2,7 @@ import type {
   HealthResponse,
   LoginResponse,
   NewUser,
+  Office,
   UploadResult,
   User,
   UserChanges,
@@ -86,11 +87,43 @@ export function getMetrics(signal?: AbortSignal): Promise<WeeklyMetric[]> {
   return request<WeeklyMetric[]>('/metrics', { signal })
 }
 
-/** Upload a CSV of weekly metrics. A 400 lists every problem found; nothing is inserted. */
-export function uploadCsv(file: File): Promise<UploadResult> {
+/**
+ * Upload a CSV of weekly metrics for one department. A 400 lists every problem found;
+ * nothing is inserted. Contributors get a 403 for any department but their own.
+ */
+export function uploadCsv(file: File, officeId: number): Promise<UploadResult> {
   const form = new FormData()
   form.append('file', file)
+  form.append('office_id', String(officeId))
   return request<UploadResult>('/uploads', { method: 'POST', body: form })
+}
+
+// Departments. Anyone signed in can list them; changing them is admin only.
+
+export function listOffices(signal?: AbortSignal): Promise<Office[]> {
+  return request<Office[]>('/offices', { signal })
+}
+
+/** A 409 means the name is taken. */
+export function createOffice(name: string): Promise<Office> {
+  return request<Office>('/offices', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+}
+
+export function renameOffice(id: number, name: string): Promise<Office> {
+  return request<Office>(`/offices/${id}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  })
+}
+
+/** A 409 means the department still has data or accounts. */
+export function deleteOffice(id: number): Promise<void> {
+  return request<void>(`/offices/${id}`, { method: 'DELETE' })
 }
 
 // Account management. Admin only; other roles get a 403.

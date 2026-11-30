@@ -4,12 +4,13 @@ import {
   createUser,
   deleteUser,
   isAbortError,
+  listOffices,
   listUsers,
   updateUser
 } from '../api/client'
-import type { Role, User, UserChanges } from '../api/types'
+import type { Office, Role, User, UserChanges } from '../api/types'
 import { ROLE_DESCRIPTIONS, ROLE_LABELS, useAuth } from '../auth/AuthContext'
-import './UsersPage.css'
+import './AdminPage.css'
 
 const ROLES: Role[] = ['admin', 'contributor', 'viewer']
 
@@ -26,11 +27,14 @@ export default function UsersPage() {
   const [users, setUsers] = useState<User[]>([])
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState('')
+  const [offices, setOffices] = useState<Office[]>([])
 
   // Create form
   const [username, setUsername] = useState('')
   const [password, setPassword] = useState('')
   const [role, setRole] = useState<Role>('viewer')
+  // '' means no department
+  const [officeId, setOfficeId] = useState('')
   const [creating, setCreating] = useState(false)
   const [createMessage, setCreateMessage] = useState('')
   const [createError, setCreateError] = useState('')
@@ -42,8 +46,11 @@ export default function UsersPage() {
   useEffect(() => {
     const controller = new AbortController()
 
-    listUsers(controller.signal)
-      .then((data) => setUsers(data))
+    Promise.all([listUsers(controller.signal), listOffices(controller.signal)])
+      .then(([userData, officeData]) => {
+        setUsers(userData)
+        setOffices(officeData)
+      })
       .catch((caught: unknown) => {
         if (controller.signal.aborted || isAbortError(caught)) return
         setLoadError(messageFor(caught, 'Could not load accounts.'))
@@ -64,7 +71,12 @@ export default function UsersPage() {
     setCreateError('')
 
     try {
-      const created = await createUser({ username, password, role })
+      const created = await createUser({
+        username,
+        password,
+        role,
+        office_id: officeId === '' ? null : Number(officeId),
+      })
       setUsers((current) =>
         [...current, created].sort((a, b) => a.username.localeCompare(b.username))
       )
@@ -72,6 +84,7 @@ export default function UsersPage() {
       setUsername('')
       setPassword('')
       setRole('viewer')
+      setOfficeId('')
     } catch (caught: unknown) {
       setCreateError(messageFor(caught, 'Could not create the account.'))
     } finally {
@@ -114,17 +127,17 @@ export default function UsersPage() {
   }
 
   return (
-    <section className="users-page">
+    <section className="admin-page">
       <h2>Users</h2>
-      <p className="users-description">
+      <p className="admin-description">
         Create accounts and choose what each person can do.
       </p>
 
       {/* Create account */}
-      <form className="users-card create-user" onSubmit={handleCreate}>
+      <form className="admin-card" onSubmit={handleCreate}>
         <h3>Create account</h3>
 
-        <div className="create-user-fields">
+        <div className="admin-form-fields">
           <label>
             Username
             <input
@@ -170,32 +183,56 @@ export default function UsersPage() {
             </select>
           </label>
 
+          <label>
+            Department
+            <select
+              value={officeId}
+              // Contributors upload for one department, so they need one
+              required={role === 'contributor'}
+              disabled={creating}
+              onChange={(event) => setOfficeId(event.target.value)}
+            >
+              <option value="">{role === 'contributor' ? 'Choose a department' : 'None'}</option>
+              {offices.map((office) => (
+                <option key={office.id} value={office.id}>
+                  {office.name}
+                </option>
+              ))}
+            </select>
+          </label>
+
           <button type="submit" disabled={creating}>
             {creating ? 'Creating...' : 'Create account'}
           </button>
         </div>
 
-        <p className="role-hint">{ROLE_DESCRIPTIONS[role]}</p>
+        <p className="role-hint">
+          {ROLE_DESCRIPTIONS[role]}
+          {role === 'contributor' && offices.length === 0 && (
+            <> · Add a department first on the Departments page</>
+          )}
+        </p>
 
-        {createMessage && <p role="status" className="users-success">{createMessage}</p>}
-        {createError && <p role="alert" className="users-error">{createError}</p>}
+        {createMessage && <p role="status" className="admin-success">{createMessage}</p>}
+        {createError && <p role="alert" className="admin-error">{createError}</p>}
       </form>
 
       {/* Existing accounts */}
-      <div className="users-card">
+      <div className="admin-card">
         <h3>Accounts</h3>
 
         {loading && <p role="status">Loading accounts...</p>}
-        {!loading && loadError && <p role="alert" className="users-error">{loadError}</p>}
-        {rowError && <p role="alert" className="users-error">{rowError}</p>}
+        {!loading && loadError && <p role="alert" className="admin-error">{loadError}</p>}
+        {rowError && <p role="alert" className="admin-error">{rowError}</p>}
 
         {!loading && !loadError && (
-          <div className="users-table-wrap">
-            <table className="users-table">
+          <div className="admin-table-wrap">
+            <table className="admin-table">
               <thead>
                 <tr>
                   <th scope="col">Username</th>
                   <th scope="col">Role</th>
+                  <th scope="col">Department</th>
                   <th scope="col">Status</th>
                   <th scope="col">Created</th>
                   <th scope="col"><span className="visually-hidden">Actions</span></th>
@@ -229,10 +266,30 @@ export default function UsersPage() {
                           ))}
                         </select>
                       </td>
+                      <td>
+                        <select
+                          aria-label={`Department for ${account.username}`}
+                          value={account.office_id ?? ''}
+                          disabled={busy}
+                          onChange={(event) =>
+                            applyChange(account, {
+                              office_id: event.target.value === '' ? null : Number(event.target.value),
+                            })
+                          }
+                        >
+                          {/* Contributors must keep a department */}
+                          {account.role !== 'contributor' && <option value="">None</option>}
+                          {offices.map((office) => (
+                            <option key={office.id} value={office.id}>
+                              {office.name}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
                       <td>{account.is_active ? 'Active' : 'Deactivated'}</td>
                       <td>{new Date(account.created_at).toLocaleDateString()}</td>
                       <td>
-                        <div className="users-actions">
+                        <div className="admin-actions">
                           {!isSelf && (
                             <button
                               type="button"

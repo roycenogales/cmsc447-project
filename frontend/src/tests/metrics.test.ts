@@ -12,8 +12,14 @@ import {
 } from '../dashboard/metrics'
 
 let nextId = 1
-function row(week_start: string, demographic_group: string, metric: string, count: number): WeeklyMetric {
-  return { id: nextId++, week_start, demographic_group, metric, count }
+function row(
+  week_start: string,
+  demographic_group: string,
+  metric: string,
+  count: number,
+  office_id = 1
+): WeeklyMetric {
+  return { id: nextId++, office_id, week_start, demographic_group, metric, count }
 }
 
 const ROWS = [
@@ -49,6 +55,17 @@ test('valuesByWeek leaves missing weeks undefined instead of 0', () => {
     { week: '2026-09-07', values: [22, 48], total: 70 },
     { week: '2026-09-14', values: [25, 55], total: 80 },
     { week: '2026-09-21', values: [undefined, 60], total: 60 }
+  ])
+})
+
+test('valuesByWeek adds up the same week and group from different departments', () => {
+  const rows = [
+    row('2026-09-07', 'graduate', 'visits', 22, 1),
+    row('2026-09-07', 'graduate', 'visits', 8, 2),
+  ]
+
+  expect(valuesByWeek(rows, ['graduate'])).toEqual([
+    { week: '2026-09-07', values: [30], total: 30 },
   ])
 })
 

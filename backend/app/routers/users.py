@@ -6,7 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.models import User
+from app.models import Office, User
 from app.schemas import ErrorResponse, UserCreate, UserOut, UserUpdate
 from app.services.auth import hash_password, require_role
 
@@ -22,6 +22,16 @@ def get_user_or_404(db: Session, user_id: int) -> User:
     return user
 
 
+def check_office(db: Session, role: str, office_id: int | None) -> None:
+    """Contributors upload for one department, so they must have one, and it must exist."""
+    if office_id is not None and db.get(Office, office_id) is None:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Department not found")
+    if role == "contributor" and office_id is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "Department Contributors need a department"
+        )
+
+
 @router.get("", response_model=list[UserOut])
 def list_users(
     db: Session = Depends(get_db), _: User = Depends(require_admin)
@@ -33,12 +43,21 @@ def list_users(
     "",
     response_model=UserOut,
     status_code=status.HTTP_201_CREATED,
-    responses={status.HTTP_409_CONFLICT: {"model": ErrorResponse}},
+    responses={
+        status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse},
+        status.HTTP_409_CONFLICT: {"model": ErrorResponse},
+    },
 )
 def create_user(
     body: UserCreate, db: Session = Depends(get_db), _: User = Depends(require_admin)
 ) -> User:
-    user = User(username=body.username, password_hash=hash_password(body.password), role=body.role)
+    check_office(db, body.role, body.office_id)
+    user = User(
+        username=body.username,
+        password_hash=hash_password(body.password),
+        role=body.role,
+        office_id=body.office_id,
+    )
     db.add(user)
     try:
         db.commit()
@@ -70,8 +89,14 @@ def update_user(
             status.HTTP_400_BAD_REQUEST, "You can't remove your own admin access"
         )
 
-    if body.role is not None:
-        user.role = body.role
+    # Check the role and department the account will end up with
+    new_role = body.role if body.role is not None else user.role
+    office_sent = "office_id" in body.model_fields_set
+    new_office_id = body.office_id if office_sent else user.office_id
+    check_office(db, new_role, new_office_id)
+
+    user.role = new_role
+    user.office_id = new_office_id
     if body.is_active is not None:
         user.is_active = body.is_active
     if body.password is not None:

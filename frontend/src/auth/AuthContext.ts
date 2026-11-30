@@ -4,6 +4,8 @@ import type { Role } from '../api/types'
 export interface SignedInUser {
   username: string
   role: Role
+  /** Department id; contributors always have one. */
+  officeId: number | null
 }
 
 export interface AuthState {

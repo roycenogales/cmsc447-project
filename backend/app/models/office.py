@@ -5,6 +5,8 @@ from app.database import Base
 
 
 class Office(Base):
+    """A department that reports metrics. Shown as "Department" in the UI."""
+
     __tablename__ = "offices"
 
     id: Mapped[int] = mapped_column(primary_key=True)

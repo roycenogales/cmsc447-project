@@ -20,6 +20,7 @@ export default function Layout() {
           {/* Only show pages the signed-in role can use */}
           {user && UPLOAD_ROLES.includes(user.role) && <NavLink to="/upload">Upload</NavLink>}
           {user?.role === 'admin' && <NavLink to="/users">Users</NavLink>}
+          {user?.role === 'admin' && <NavLink to="/departments">Departments</NavLink>}
         </nav>
         <HealthBadge />
         {user && (

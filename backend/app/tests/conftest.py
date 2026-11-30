@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.database import get_db
 from app.main import app
-from app.models import User
+from app.models import Office, User
 from app.services.auth import hash_password
 
 # Tests use a separate database on the same Postgres server so they never touch dev data.
@@ -75,16 +75,32 @@ TEST_PASSWORD = "password123"
 def make_user(db_session: Session) -> Callable[..., User]:
     """Create a user with TEST_PASSWORD. Usage: make_user("alice", role="viewer")."""
 
-    def make(username: str, role: str = "admin", is_active: bool = True) -> User:
+    def make(
+        username: str, role: str = "admin", is_active: bool = True, office_id: int | None = None
+    ) -> User:
         user = User(
             username=username,
             password_hash=hash_password(TEST_PASSWORD),
             role=role,
             is_active=is_active,
+            office_id=office_id,
         )
         db_session.add(user)
         db_session.flush()
         return user
+
+    return make
+
+
+@pytest.fixture
+def make_office(db_session: Session) -> Callable[[str], Office]:
+    """Create a department. Usage: make_office("Retriever Essentials")."""
+
+    def make(name: str) -> Office:
+        office = Office(name=name)
+        db_session.add(office)
+        db_session.flush()
+        return office
 
     return make
 

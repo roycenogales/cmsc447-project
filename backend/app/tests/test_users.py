@@ -18,14 +18,18 @@ def test_password_hash_is_salted_and_verifies() -> None:
     assert not verify_password("hunter22", "not-a-valid-hash")
 
 
-def test_login_returns_username_and_role(client: TestClient, make_user) -> None:
-    make_user("alice", role="contributor")
+def test_login_returns_username_role_and_department(
+    client: TestClient, make_user, make_office
+) -> None:
+    office = make_office("Career Center")
+    make_user("alice", role="contributor", office_id=office.id)
 
     response = client.get("/login/login", auth=auth("alice"))
 
     assert response.status_code == 200
     assert response.json()["username"] == "alice"
     assert response.json()["role"] == "contributor"
+    assert response.json()["office_id"] == office.id
 
 
 def test_login_rejects_wrong_password_unknown_user_and_deactivated(
@@ -99,15 +103,19 @@ def test_only_admins_manage_users(client: TestClient, make_user) -> None:
     assert client.get("/users").status_code == 401
 
 
-def test_admin_changes_role_and_deactivates(client: TestClient, make_user) -> None:
+def test_admin_changes_role_and_deactivates(client: TestClient, make_user, make_office) -> None:
     make_user("admin1")
     target = make_user("frank", role="viewer")
+    office = make_office("Retriever Essentials")
 
     response = client.patch(
-        f"/users/{target.id}", json={"role": "contributor"}, auth=auth("admin1")
+        f"/users/{target.id}",
+        json={"role": "contributor", "office_id": office.id},
+        auth=auth("admin1"),
     )
     assert response.status_code == 200
     assert response.json()["role"] == "contributor"
+    assert response.json()["office_id"] == office.id
 
     response = client.patch(f"/users/{target.id}", json={"is_active": False}, auth=auth("admin1"))
     assert response.json()["is_active"] is False
@@ -147,16 +155,20 @@ def test_admin_deletes_user(client: TestClient, db_session: Session, make_user) 
     assert client.delete(f"/users/{target.id}", auth=auth("admin1")).status_code == 404
 
 
-def test_viewer_cannot_upload_but_contributor_can(client: TestClient, make_user) -> None:
+def test_viewer_cannot_upload_but_contributor_can(
+    client: TestClient, make_user, make_office
+) -> None:
+    office = make_office("Retriever Essentials")
     make_user("viewer1", role="viewer")
-    make_user("contrib", role="contributor")
+    make_user("contrib", role="contributor", office_id=office.id)
     csv = b"week_start,demographic_group,metric,count\n2026-09-07,graduate,visits,22\n"
+    form = {"office_id": str(office.id)}
 
     viewer = client.post(
-        "/uploads", files={"file": ("m.csv", csv, "text/csv")}, auth=auth("viewer1")
+        "/uploads", files={"file": ("m.csv", csv, "text/csv")}, data=form, auth=auth("viewer1")
     )
     contributor = client.post(
-        "/uploads", files={"file": ("m.csv", csv, "text/csv")}, auth=auth("contrib")
+        "/uploads", files={"file": ("m.csv", csv, "text/csv")}, data=form, auth=auth("contrib")
     )
 
     assert viewer.status_code == 403
