@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 
 from app.config import settings
 from app.database import SessionLocal
-from app.routers import health, metrics, uploads, auth, users
+from app.routers import health, metrics, uploads, auth, users, offices
 from app.services.auth import ensure_default_admin
 
 logger = logging.getLogger(__name__)
@@ -50,3 +50,4 @@ app.include_router(metrics.router)
 
 app.include_router(auth.router)
 app.include_router(users.router)
+app.include_router(offices.router)

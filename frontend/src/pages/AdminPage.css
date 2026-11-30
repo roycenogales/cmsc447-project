@@ -1,15 +1,15 @@
-.users-page {
-  max-width: 1000px;
+.admin-page {
+  max-width: 1240px;
   padding: 24px;
 }
 
-.users-description {
+.admin-description {
   color: #555;
   margin-bottom: 24px;
 }
 
-/* Like the dashboard cards: always white, whatever the system theme */
-.users-card {
+/* Shared by the admin pages (Users, Departments). Like the dashboard cards: always white */
+.admin-card {
   padding: 24px;
   margin-bottom: 20px;
   border: 1px solid #ddd;
@@ -18,27 +18,27 @@
   color: #222;
 }
 
-.users-card h3 {
+.admin-card h3 {
   margin: 0 0 16px;
   font-size: 16px;
 }
 
-.create-user-fields {
+.admin-form-fields {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   gap: 16px;
 }
 
-.create-user-fields label {
+.admin-form-fields label {
   display: flex;
   flex-direction: column;
   gap: 6px;
   font-weight: 600;
 }
 
-.users-card input,
-.users-card select {
+.admin-card input,
+.admin-card select {
   padding: 8px;
   border: 1px solid #999;
   border-radius: 5px;
@@ -47,7 +47,7 @@
   font: inherit;
 }
 
-.users-card button {
+.admin-card button {
   padding: 8px 12px;
   border: 1px solid #999;
   border-radius: 5px;
@@ -57,18 +57,18 @@
   cursor: pointer;
 }
 
-.users-card button[type='submit'] {
+.admin-card button[type='submit'] {
   border-color: #c99200;
   background: #fdb515;
   font-weight: 600;
 }
 
-.users-card button:disabled {
+.admin-card button:disabled {
   cursor: default;
   opacity: 0.6;
 }
 
-.users-card button.danger {
+.admin-card button.danger {
   border-color: #d9a3a3;
   color: #a11d1d;
 }
@@ -79,48 +79,48 @@
   font-size: 14px;
 }
 
-.users-success {
+.admin-success {
   margin: 12px 0 0;
   color: #006300;
   font-weight: 500;
 }
 
-.users-error {
+.admin-error {
   margin: 12px 0 0;
   color: #a11d1d;
   font-weight: 500;
 }
 
-.users-table-wrap {
+.admin-table-wrap {
   overflow-x: auto;
 }
 
-.users-table {
+.admin-table {
   width: 100%;
   border-collapse: collapse;
 }
 
-.users-table th,
-.users-table td {
+.admin-table th,
+.admin-table td {
   padding: 10px 12px;
   border-bottom: 1px solid #e5e5e5;
   text-align: left;
   white-space: nowrap;
 }
 
-.users-table thead th {
+.admin-table thead th {
   border-bottom: 2px solid #ccc;
 }
 
-.users-table tbody th {
+.admin-table tbody th {
   font-weight: 600;
 }
 
-.users-table tr.inactive {
+.admin-table tr.inactive {
   color: #898781;
 }
 
-.users-actions {
+.admin-actions {
   display: flex;
   gap: 8px;
 }
@@ -145,11 +145,11 @@
 }
 
 @media (max-width: 480px) {
-  .users-page {
+  .admin-page {
     padding: 16px;
   }
 
-  .users-card {
+  .admin-card {
     padding: 16px;
   }
 }

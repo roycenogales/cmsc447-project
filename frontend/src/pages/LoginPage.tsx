@@ -25,7 +25,10 @@ export default function LoginPage() {
 
     try {
       const result = await login(username, password)
-      signIn({ username: result.username, role: result.role }, password)
+      signIn(
+        { username: result.username, role: result.role, officeId: result.office_id },
+        password
+      )
       navigate(UPLOAD_ROLES.includes(result.role) ? '/upload' : '/', { replace: true })
     } catch (caught: unknown) {
       if (caught instanceof ApiError && caught.status === 401) {

@@ -63,11 +63,16 @@ export interface WeekValues {
   total: number
 }
 
-/** One entry per week (oldest first) with each group's count. */
+/**
+ * One entry per week (oldest first) with each group's count. Rows for the same week
+ * and group (from different departments) are added together.
+ */
 export function valuesByWeek(rows: WeeklyMetric[], groups: string[]): WeekValues[] {
-  const counts = new Map(
-    rows.map((row) => [`${row.week_start}|${row.demographic_group}`, row.count])
-  )
+  const counts = new Map<string, number>()
+  for (const row of rows) {
+    const key = `${row.week_start}|${row.demographic_group}`
+    counts.set(key, (counts.get(key) ?? 0) + row.count)
+  }
   const weeks = uniqueSorted(rows.map((row) => row.week_start))
 
   return weeks.map((week) => {
