@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, login } from '../api/client'
 import { UPLOAD_ROLES, useAuth } from '../auth/AuthContext'
+import retriever from '../assets/umbc-retriever-stethoscope.png'
 import UmbcLogo from '../components/UmbcLogo'
 import './LoginPage.css'
 
@@ -45,6 +46,14 @@ export default function LoginPage() {
 
   return (
     <div className="login-page">
+      <div className="login-mascot">
+        <img
+          src={retriever}
+          alt="UMBC Retriever mascot wearing a stethoscope"
+          width={1254}
+          height={1254}
+        />
+      </div>
       <form className="login-form" onSubmit={handleSubmit}>
         <h1 className="brand">
           <UmbcLogo />
