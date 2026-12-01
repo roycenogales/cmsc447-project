@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom'
 import { ApiError, isAbortError, listOffices, uploadCsv } from '../api/client'
 import type { Office } from '../api/types'
 import { useAuth } from '../auth/AuthContext'
+import retriever from '../assets/umbc-retriever-files.png'
+import './MascotForm.css'
 
 /** CSV upload page with error handling. Every upload belongs to one department. */
 export default function UploadPage() {
@@ -91,24 +93,32 @@ export default function UploadPage() {
   }
 
   return (
-    <section>
-      <h2>Upload CSV</h2>
+    <section className="mascot-page" aria-labelledby="upload-heading">
+      <div className="mascot-art">
+        <img
+          src={retriever}
+          alt="UMBC Retriever mascot carrying a folder of files"
+          width={1254}
+          height={1254}
+        />
+      </div>
 
-      {officesLoaded && offices.length === 0 && (
-        <p role="status">
-          There are no departments yet, so there's nowhere to upload to.{' '}
-          {user?.role === 'admin'
-            ? <Link to="/departments">Add a department</Link>
-            : 'Ask an administrator to add one.'}
-        </p>
-      )}
+      <form className="mascot-form upload-form" onSubmit={handleSubmit}>
+        <h2 id="upload-heading">Upload CSV</h2>
 
-      <form onSubmit={handleSubmit}>
+        {officesLoaded && offices.length === 0 && (
+          <p role="status" className="form-hint">
+            There are no departments yet, so there's nowhere to upload to.{' '}
+            {user?.role === 'admin'
+              ? <Link to="/departments">Add a department</Link>
+              : 'Ask an administrator to add one.'}
+          </p>
+        )}
+
         <label>
-          Department{' '}
+          Department
           <select
             value={officeId}
-            // Contributors see their department but can't change it
             disabled={uploading || lockedOfficeId !== null || offices.length === 0}
             onChange={(event) => setSelectedOffice(event.target.value)}
           >
@@ -123,34 +133,37 @@ export default function UploadPage() {
               </option>
             ))}
           </select>
-        </label>{' '}
+        </label>
 
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".csv,text/csv"
-          aria-label="CSV file"
-          disabled={uploading}
-          onChange={(event) => {
-            setFile(event.target.files?.[0] ?? null)
-            setMessage('')
-            setIsError(false)
-          }}
-        />
+        <label className="upload-file">
+          CSV file
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept=".csv,text/csv"
+            aria-describedby="csv-format"
+            disabled={uploading}
+            onChange={(event) => {
+              setFile(event.target.files?.[0] ?? null)
+              setMessage('')
+              setIsError(false)
+            }}
+          />
+        </label>
+        <p id="csv-format" className="form-hint">
+          Select a .csv file up to 5 MB.
+        </p>
 
-        <button
-          type="submit"
-          disabled={!file || !officeId || uploading}
-        >
+        <button type="submit" disabled={!file || !officeId || uploading}>
           {uploading ? 'Uploading...' : 'Upload'}
         </button>
-      </form>
 
-      {message && (
-        <p role={isError ? 'alert' : 'status'}>
-          {message}
-        </p>
-      )}
+        {message && (
+          <p role={isError ? 'alert' : 'status'} className={isError ? 'form-error' : 'form-success'}>
+            {message}
+          </p>
+        )}
+      </form>
     </section>
   )
 }

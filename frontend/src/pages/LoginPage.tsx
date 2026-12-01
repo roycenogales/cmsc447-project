@@ -4,7 +4,7 @@ import { ApiError, login } from '../api/client'
 import { UPLOAD_ROLES, useAuth } from '../auth/AuthContext'
 import retriever from '../assets/umbc-retriever-stethoscope.png'
 import UmbcLogo from '../components/UmbcLogo'
-import './LoginPage.css'
+import './MascotForm.css'
 
 /** Sign-in form. Uploaders go to the upload page, view-only users to the dashboard. */
 export default function LoginPage() {
@@ -45,8 +45,8 @@ export default function LoginPage() {
   }
 
   return (
-    <div className="login-page">
-      <div className="login-mascot">
+    <div className="mascot-page">
+      <div className="mascot-art">
         <img
           src={retriever}
           alt="UMBC Retriever mascot wearing a stethoscope"
@@ -54,7 +54,7 @@ export default function LoginPage() {
           height={1254}
         />
       </div>
-      <form className="login-form" onSubmit={handleSubmit}>
+      <form className="mascot-form" onSubmit={handleSubmit}>
         <h1 className="brand">
           <UmbcLogo />
           Retriever Essentials Dashboard
@@ -90,7 +90,7 @@ export default function LoginPage() {
         </button>
 
         {error && (
-          <p role="alert" className="login-error">
+          <p role="alert" className="form-error">
             {error}
           </p>
         )}
