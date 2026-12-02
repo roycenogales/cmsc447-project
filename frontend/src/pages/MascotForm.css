@@ -1,0 +1,148 @@
+.mascot-page {
+  display: grid;
+  grid-template-columns: minmax(0, 0.8fr) minmax(0, 1fr);
+  align-items: stretch;
+  width: min(52rem, calc(100% - 2rem));
+  margin: clamp(2rem, 10vh, 7rem) auto;
+}
+
+.mascot-art {
+  display: grid;
+  place-items: center;
+  padding: 2rem;
+}
+
+.mascot-art img {
+  display: block;
+  width: min(100%, 16rem);
+  height: auto;
+}
+
+.mascot-form {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: clamp(1.5rem, 4vw, 3rem);
+  border: 1px solid var(--border);
+  border-top: 6px solid var(--umbc-gold);
+  border-radius: 1.25rem;
+  background: var(--surface);
+  box-shadow: 0 18px 50px #0002;
+}
+
+.mascot-form h1 {
+  font-size: 1.15rem;
+  margin: 0;
+}
+
+.mascot-form h2 {
+  margin: 0.5rem 0 0;
+  font-size: 1.75rem;
+}
+
+.mascot-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.375rem;
+  font-weight: 600;
+}
+
+.mascot-form input,
+.mascot-form select {
+  min-width: 0;
+  padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--page);
+  color: inherit;
+  font: inherit;
+}
+
+.upload-form {
+  --upload-padding: clamp(1.25rem, 4vw, 2rem);
+  padding: var(--upload-padding);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  box-shadow: none;
+}
+
+.upload-form h2 {
+  margin: calc(-1 * var(--upload-padding)) calc(-1 * var(--upload-padding)) 0;
+  padding: 1rem var(--upload-padding);
+  border-radius: calc(1rem - 1px) calc(1rem - 1px) 0 0;
+  background: var(--umbc-gold);
+  color: #231f17;
+}
+
+.upload-form select {
+  border-color: var(--umbc-gold);
+  background: var(--surface);
+}
+
+.upload-file {
+  padding: 0.9rem;
+  border: 1px solid var(--umbc-gold);
+  border-radius: 0.5rem;
+  background: var(--surface);
+}
+
+.upload-file input[type='file'] {
+  width: 100%;
+  padding: 0.25rem 0;
+  border: 0;
+  background: transparent;
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.upload-file input::file-selector-button {
+  margin-inline-end: 0.65rem;
+  padding: 0.4rem 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: 0.35rem;
+  background: var(--surface);
+  color: var(--ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.upload-file input:disabled::file-selector-button {
+  cursor: default;
+}
+
+.mascot-form .form-hint {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.mascot-form .form-success {
+  margin: 0;
+  color: var(--success);
+}
+
+.mascot-form button {
+  margin-top: 0.25rem;
+}
+
+.form-error {
+  color: var(--error);
+  font-weight: 500;
+  margin: 0;
+}
+
+@media (max-width: 600px) {
+  .mascot-page {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .mascot-art {
+    padding: 1rem;
+  }
+
+  .mascot-art img {
+    width: min(100%, 7rem);
+  }
+}
