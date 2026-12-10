@@ -104,9 +104,9 @@ export default function DepartmentsPage() {
   return (
     <section className="admin-page">
       <h2>Departments</h2>
-      <p className="admin-description">
-        Every upload belongs to a department. Department Contributors can only upload and
-        view data for their own.
+      <p className="page-description">
+        Add, rename, or remove reporting departments. Contributors can view and upload data for
+        their own department.
       </p>
 
       {/* Add department */}

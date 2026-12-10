@@ -3,12 +3,6 @@
  * API response types for the Retriever Essentials Dashboard.
  */
 
-// Existing backend health response
-export interface HealthResponse {
-  status: string
-  database: string
-}
-
 // Account levels. Mirrors ROLES in backend/app/models/user.py
 export type Role = 'admin' | 'contributor' | 'viewer'
 
@@ -57,6 +51,16 @@ export interface UserChanges {
 // Response from POST /uploads. Mirrors backend/app/schemas/upload.py (UploadResponse)
 export interface UploadResult {
   rows_inserted: number
+}
+
+export interface UploadHistoryItem {
+  id: number
+  filename: string
+  office_name: string | null
+  uploader_username: string | null
+  uploaded_at: string
+  rows_inserted: number
+  status: 'completed' | 'undone'
 }
 
 // One row from GET /metrics. Mirrors backend/app/schemas/metrics.py (WeeklyMetricOut)

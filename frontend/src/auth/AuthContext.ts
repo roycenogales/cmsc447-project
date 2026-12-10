@@ -32,10 +32,13 @@ export const ROLE_LABELS: Record<Role, string> = {
 }
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
-  admin: 'Everything, including managing accounts',
-  contributor: 'View the dashboard and upload data',
-  viewer: 'View the dashboard only',
+  admin: 'View and download metrics, and manage accounts, departments, and uploads',
+  contributor: 'View metrics and upload CSVs for their department',
+  viewer: 'View the dashboard and download filtered CSV reports',
 }
 
 /** Roles allowed to upload data. */
 export const UPLOAD_ROLES: Role[] = ['admin', 'contributor']
+
+/** Roles allowed to download CSV reports. */
+export const EXPORT_ROLES: Role[] = ['admin', 'viewer']

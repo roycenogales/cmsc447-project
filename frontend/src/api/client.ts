@@ -1,8 +1,8 @@
 import type {
-  HealthResponse,
   LoginResponse,
   NewUser,
   Office,
+  UploadHistoryItem,
   UploadResult,
   User,
   UserChanges,
@@ -58,21 +58,22 @@ export function clearCredentials(): void {
   authHeader = null
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function requestResponse(path: string, init?: RequestInit): Promise<Response> {
   const headers = new Headers(init?.headers)
   if (authHeader && !headers.has('Authorization')) {
     headers.set('Authorization', authHeader)
   }
   const response = await fetch(`${API_URL}${path}`, { ...init, headers })
-  const body = await response.json().catch(() => null)
   if (!response.ok) {
+    const body = await response.json().catch(() => null)
     throw new ApiError(response.status, errorMessage(body, response.statusText))
   }
-  return body as T
+  return response
 }
 
-export function getHealth(signal?: AbortSignal): Promise<HealthResponse> {
-  return request<HealthResponse>('/health', { signal })
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const response = await requestResponse(path, init)
+  return response.json().catch(() => null) as Promise<T>
 }
 
 /** Check a username and password with HTTP Basic auth. A 401 means the credentials are wrong. */
@@ -87,6 +88,21 @@ export function getMetrics(signal?: AbortSignal): Promise<WeeklyMetric[]> {
   return request<WeeklyMetric[]>('/metrics', { signal })
 }
 
+export async function downloadMetricsCsv(
+  metric: string, fromWeek: string, toWeek: string, officeId: string
+): Promise<Blob> {
+  const filters = new URLSearchParams({ metric, from_week: fromWeek, to_week: toWeek })
+  if (officeId !== 'all') filters.set('office_id', officeId)
+  const response = await requestResponse(`/metrics/export?${filters}`)
+  return response.blob()
+}
+
+/** Every uploaded row (all departments, metrics, and weeks) as a CSV. Leadership only. */
+export async function downloadAllMetricsCsv(): Promise<Blob> {
+  const response = await requestResponse('/metrics/export/all')
+  return response.blob()
+}
+
 /**
  * Upload a CSV of weekly metrics for one department. A 400 lists every problem found;
  * nothing is inserted. Contributors get a 403 for any department but their own.
@@ -96,6 +112,14 @@ export function uploadCsv(file: File, officeId: number): Promise<UploadResult> {
   form.append('file', file)
   form.append('office_id', String(officeId))
   return request<UploadResult>('/uploads', { method: 'POST', body: form })
+}
+
+export function listUploads(signal?: AbortSignal): Promise<UploadHistoryItem[]> {
+  return request<UploadHistoryItem[]>('/uploads', { signal })
+}
+
+export async function undoUpload(id: number): Promise<void> {
+  await requestResponse(`/uploads/${id}/undo`, { method: 'POST' })
 }
 
 // Departments. Anyone signed in can list them; changing them is admin only.

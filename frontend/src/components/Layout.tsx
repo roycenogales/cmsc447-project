@@ -1,6 +1,5 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { ROLE_LABELS, UPLOAD_ROLES, useAuth } from '../auth/AuthContext'
-import HealthBadge from './HealthBadge'
 import UmbcLogo from './UmbcLogo'
 
 export default function Layout() {
@@ -18,11 +17,15 @@ export default function Layout() {
             Dashboard
           </NavLink>
           {/* Only show pages the signed-in role can use */}
-          {user && UPLOAD_ROLES.includes(user.role) && <NavLink to="/upload">Upload</NavLink>}
+          {user && UPLOAD_ROLES.includes(user.role) && (
+            <>
+              <NavLink to="/upload">Upload</NavLink>
+              <NavLink to="/upload-history">Upload history</NavLink>
+            </>
+          )}
           {user?.role === 'admin' && <NavLink to="/users">Users</NavLink>}
           {user?.role === 'admin' && <NavLink to="/departments">Departments</NavLink>}
         </nav>
-        <HealthBadge />
         {user && (
           <span className="current-user">
             {user.username}

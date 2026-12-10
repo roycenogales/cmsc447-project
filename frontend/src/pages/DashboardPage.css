@@ -3,11 +3,6 @@
   padding: 24px;
 }
 
-.dashboard-description {
-  color: var(--muted);
-  margin-bottom: 24px;
-}
-
 .dashboard-error {
   color: var(--error);
   font-weight: 500;
@@ -35,6 +30,12 @@
   border-radius: 5px;
   background: #fff;
   color: #222;
+}
+
+.dashboard-export {
+  align-self: flex-end;
+  background: var(--umbc-gold);
+  color: #231f17;
 }
 
 /* The page follows the system theme (white text in dark mode), but cards and tiles are always white */

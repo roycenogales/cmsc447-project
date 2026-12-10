@@ -227,3 +227,83 @@ def test_database_refuses_metrics_without_a_department(db_session: Session) -> N
     )
     with pytest.raises(IntegrityError):
         db_session.flush()
+
+
+def test_upload_history_records_successes_and_respects_department_scope(
+    client: TestClient, make_user, make_office
+) -> None:
+    first = make_office("Retriever Essentials").id
+    second = make_office("Career Center").id
+    make_user("admin1")
+    make_user("staff", role="contributor", office_id=first)
+    make_user("viewer1", role="viewer")
+
+    assert upload(client, "staff", first).status_code == 200
+    assert upload(client, "admin1", second).status_code == 200
+    assert upload(client, "staff", first, CSV.replace(b"2026-09-07", b"Sept 7")).status_code == 400
+    assert upload(client, "staff", first).status_code == 400
+
+    all_uploads = client.get("/uploads", auth=auth("admin1")).json()
+    assert [(item["office_name"], item["uploader_username"]) for item in all_uploads] == [
+        ("Career Center", "admin1"), ("Retriever Essentials", "staff")
+    ]
+    own_upload = all_uploads[1]
+    assert own_upload["filename"] == "metrics.csv"
+    assert own_upload["rows_inserted"] == 2
+    assert own_upload["status"] == "completed"
+    assert own_upload["uploaded_at"]
+    assert client.get("/uploads", auth=auth("staff")).json() == [own_upload]
+    assert client.get("/uploads", auth=auth("viewer1")).status_code == 403
+    assert client.get("/uploads").status_code == 401
+
+
+def test_only_admin_can_undo_just_one_batch_and_reupload(
+    client: TestClient, db_session: Session, make_user, make_office
+) -> None:
+    first = make_office("Retriever Essentials").id
+    second = make_office("Career Center").id
+    make_user("admin1")
+    make_user("staff", role="contributor", office_id=first)
+    make_user("viewer1", role="viewer")
+    db_session.add(WeeklyMetric(
+        office_id=first, week_start=date(2026, 8, 31),
+        demographic_group="graduate", metric="visits", count=9,
+    ))
+    db_session.flush()
+
+    assert upload(client, "staff", first).status_code == 200
+    assert upload(client, "admin1", second).status_code == 200
+    batch_id = client.get("/uploads", auth=auth("staff")).json()[0]["id"]
+    undo_url = f"/uploads/{batch_id}/undo"
+    assert client.post(undo_url).status_code == 401
+    assert client.post(undo_url, auth=auth("staff")).status_code == 403
+    assert client.post(undo_url, auth=auth("viewer1")).status_code == 403
+    assert len(client.get("/metrics", auth=auth("admin1")).json()) == 5
+
+    assert client.post(undo_url, auth=auth("admin1")).status_code == 204
+    remaining = client.get("/metrics", auth=auth("admin1")).json()
+    assert {(row["office_id"], row["count"]) for row in remaining} == {
+        (first, 9), (second, 22), (second, 48)
+    }
+    undone = client.get("/uploads", auth=auth("staff")).json()[0]
+    assert (undone["id"], undone["status"], undone["rows_inserted"]) == (batch_id, "undone", 2)
+
+    assert upload(client, "staff", first, CSV.replace(b",22\n", b",27\n")).status_code == 200
+    assert client.post(undo_url, auth=auth("admin1")).status_code == 204
+    assert {row["count"] for row in client.get("/metrics", auth=auth("staff")).json()} == {9, 27, 48}
+
+
+def test_upload_history_survives_account_and_department_removal(
+    client: TestClient, make_user, make_office
+) -> None:
+    office_id = make_office("Retriever Essentials").id
+    make_user("admin1")
+    staff_id = make_user("staff", role="contributor", office_id=office_id).id
+    assert upload(client, "staff", office_id).status_code == 200
+    admin_auth = auth("admin1")
+    upload_record = client.get("/uploads", auth=admin_auth).json()[0]
+
+    assert client.post(f"/uploads/{upload_record['id']}/undo", auth=admin_auth).status_code == 204
+    assert client.delete(f"/users/{staff_id}", auth=admin_auth).status_code == 204
+    assert client.delete(f"/offices/{office_id}", auth=admin_auth).status_code == 204
+    assert client.get("/uploads", auth=admin_auth).json() == [{**upload_record, "status": "undone"}]

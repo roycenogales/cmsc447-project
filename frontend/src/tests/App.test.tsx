@@ -1,11 +1,12 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { MemoryRouter, useNavigate } from 'react-router-dom'
 import { afterEach, expect, test, vi } from 'vitest'
 import App from '../App'
-import { clearCredentials, getHealth } from '../api/client'
+import { clearCredentials, getMetrics } from '../api/client'
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.restoreAllMocks()
   // Credentials live in module state, so reset them between tests
   clearCredentials()
 })
@@ -37,9 +38,8 @@ function mockFetch(routes: Record<string, MockRoute>) {
     const method = init?.method ?? 'GET'
     const route = allRoutes[`${method} ${path}`] ??
       allRoutes[path] ?? { body: { detail: 'Not Found' }, status: 404 }
-    return Promise.resolve(
-      new Response(JSON.stringify(route.body), { status: route.status ?? 200 }),
-    )
+    const body = route.status === 204 ? null : JSON.stringify(route.body)
+    return Promise.resolve(new Response(body, { status: route.status ?? 200 }))
   })
   vi.stubGlobal('fetch', fetchMock)
   return fetchMock
@@ -85,7 +85,7 @@ test('redirects to login when not signed in', () => {
 })
 
 test('correct credentials go to the upload page using basic auth', async () => {
-  const fetchMock = mockFetch({ '/health': { body: { status: 'ok', database: 'connected' } } })
+  const fetchMock = mockFetch({})
   await signIn()
 
   const loginCall = fetchMock.mock.calls.find(([input]) => String(input).endsWith('/login/login'))
@@ -103,8 +103,7 @@ function authHeaderFor(fetchMock: ReturnType<typeof mockFetch>, path: string) {
 
 test('requests after sign-in carry the credentials, and sign out stops sending them', async () => {
   const fetchMock = mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
-    '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
+    '/metrics': { body: [] },
   })
   await signIn()
   fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
@@ -114,15 +113,14 @@ test('requests after sign-in carry the credentials, and sign out stops sending t
 
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
   fetchMock.mockClear()
-  await getHealth()
+  await getMetrics()
 
-  expect(authHeaderFor(fetchMock, '/health')).toBeNull()
+  expect(authHeaderFor(fetchMock, '/metrics')).toBeNull()
 })
 
 test('view-only users land on the dashboard without Upload or Users links', async () => {
   mockFetch({
     '/login/login': loginAs('leader', 'viewer'),
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
   })
   renderAt('/login')
@@ -131,13 +129,13 @@ test('view-only users land on the dashboard without Upload or Users links', asyn
   expect(await screen.findByText(/No metrics available yet/)).toBeInTheDocument()
   expect(screen.getByText('University Leadership')).toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Upload' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('link', { name: 'Upload history' })).not.toBeInTheDocument()
   expect(screen.queryByRole('link', { name: 'Users' })).not.toBeInTheDocument()
 })
 
 test('contributors can upload but do not see the Users page', async () => {
   mockFetch({
     '/login/login': loginAs('staff', 'contributor', 2),
-    '/health': { body: { status: 'ok', database: 'connected' } },
   })
   renderAt('/login')
   submitLogin('staff', 'pass123')
@@ -153,7 +151,6 @@ const USERS = [
 
 test('admin creates an account from the Users page', async () => {
   const fetchMock = mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     'GET /users': { body: USERS },
     'POST /users': {
       body: { id: 3, username: 'carol', role: 'contributor', office_id: 1, is_active: true, created_at: '2026-11-29T13:00:00Z' },
@@ -187,7 +184,6 @@ test('admin creates an account from the Users page', async () => {
 
 test('Users page shows the backend error when a username is taken', async () => {
   mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     'GET /users': { body: USERS },
     'POST /users': { body: { detail: 'That username is already taken' }, status: 409 },
   })
@@ -205,7 +201,6 @@ test('Users page shows the backend error when a username is taken', async () => 
 test('non-admins are sent away from the Users page', async () => {
   mockFetch({
     '/login/login': loginAs('staff', 'contributor', 2),
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
   })
   render(
@@ -234,7 +229,7 @@ test('wrong credentials show an error and stay on the login page', async () => {
 })
 
 test('sign out returns to the login page', async () => {
-  mockFetch({ '/health': { body: { status: 'ok', database: 'connected' } } })
+  mockFetch({})
   await signIn()
 
   fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
@@ -242,37 +237,16 @@ test('sign out returns to the login page', async () => {
   expect(screen.getByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
 })
 
-test('shows backend connected when health check passes', async () => {
-  mockFetch({ '/health': { body: { status: 'ok', database: 'connected' } } })
-  await signIn()
-
-  expect(await screen.findByText('Backend: connected')).toBeInTheDocument()
-})
-
-test('shows backend unreachable when health check fails', async () => {
-  mockFetch({ '/health': { body: { status: 'error', database: 'unreachable' }, status: 503 } })
-  await signIn()
-
-  expect(await screen.findByText('Backend: unreachable')).toBeInTheDocument()
-})
-
-test('shows backend unreachable when health is 200 but database is not connected', async () => {
-  mockFetch({ '/health': { body: { status: 'ok', database: 'unreachable' } } })
-  await signIn()
-
-  expect(await screen.findByText('Backend: unreachable')).toBeInTheDocument()
-})
-
-test('dashboard shows health and metrics from separate requests', async () => {
-  mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
+test('dashboard shows the empty state without a backend connection badge', async () => {
+  const fetchMock = mockFetch({
     '/metrics': { body: { detail: 'No metrics found' }, status: 404 },
   })
   await signIn()
   fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
 
-  expect(await screen.findByText('Backend: connected')).toBeInTheDocument()
   expect(await screen.findByText(/No metrics available yet/)).toBeInTheDocument()
+  expect(screen.queryByText(/^Backend:/)).not.toBeInTheDocument()
+  expect(fetchMock.mock.calls.map(([input]) => new URL(String(input)).pathname)).not.toContain('/health')
 })
 
 const METRICS = [
@@ -285,7 +259,6 @@ const METRICS = [
 
 async function openDashboardWithMetrics() {
   mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/metrics': { body: METRICS },
   })
   await signIn()
@@ -312,6 +285,9 @@ test('dashboard summarizes the selected metric', async () => {
 
 test('dashboard filters by metric and week range', async () => {
   await openDashboardWithMetrics()
+  // Admins can download reports too
+  expect(screen.getByRole('button', { name: 'Download CSV' })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Download all data' })).toBeInTheDocument()
 
   fireEvent.change(screen.getByLabelText('To week'), { target: { value: '2026-09-07' } })
   expect(screen.getByText('Total visits').nextElementSibling).toHaveTextContent('80')
@@ -321,9 +297,66 @@ test('dashboard filters by metric and week range', async () => {
   expect(screen.queryByLabelText(/^undergraduate:/)).not.toBeInTheDocument()
 })
 
+test('leadership can download a CSV with the current dashboard filters', async () => {
+  const fetchMock = mockFetch({
+    '/login/login': loginAs('leader', 'viewer'),
+    '/metrics': { body: METRICS },
+    '/metrics/export': { body: 'week_start,department,demographic_group,metric,count' },
+  })
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:filtered-metrics')
+    static revokeObjectURL = vi.fn()
+  })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  renderAt('/login')
+  submitLogin('leader', 'pass123')
+
+  const downloadButton = await screen.findByRole('button', { name: 'Download CSV' })
+  await screen.findByRole('option', { name: 'Retriever Essentials' })
+  fireEvent.change(screen.getByLabelText('Department'), { target: { value: '1' } })
+  fireEvent.change(screen.getByLabelText('Metric'), { target: { value: 'visits' } })
+  fireEvent.change(screen.getByLabelText('To week'), { target: { value: '2026-09-07' } })
+  fireEvent.click(downloadButton)
+
+  await waitFor(() => expect(click).toHaveBeenCalledOnce())
+  const downloadLink = click.mock.contexts[0] as HTMLAnchorElement
+  expect(downloadLink.download).toBe('retriever-essentials-metrics.csv')
+  const exportCall = fetchMock.mock.calls.find(([input]) => new URL(String(input)).pathname === '/metrics/export')
+  expect(Object.fromEntries(new URL(String(exportCall?.[0])).searchParams)).toEqual({
+    metric: 'visits', from_week: '2026-09-07', to_week: '2026-09-07', office_id: '1',
+  })
+  expect(authHeaderFor(fetchMock, '/metrics/export')).toBe(`Basic ${btoa('leader:pass123')}`)
+})
+
+test('leadership can download all uploaded data regardless of the filters', async () => {
+  const fetchMock = mockFetch({
+    '/login/login': loginAs('leader', 'viewer'),
+    '/metrics': { body: METRICS },
+    '/metrics/export/all': { body: 'week_start,department,demographic_group,metric,count' },
+  })
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:all-metrics')
+    static revokeObjectURL = vi.fn()
+  })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+  renderAt('/login')
+  submitLogin('leader', 'pass123')
+
+  const downloadAll = await screen.findByRole('button', { name: 'Download all data' })
+  fireEvent.change(screen.getByLabelText('Metric'), { target: { value: 'retention' } })
+  fireEvent.click(downloadAll)
+
+  await waitFor(() => expect(click).toHaveBeenCalledOnce())
+  const downloadLink = click.mock.contexts[0] as HTMLAnchorElement
+  expect(downloadLink.download).toBe('retriever-essentials-all-metrics.csv')
+  const exportCall = fetchMock.mock.calls.find(([input]) => new URL(String(input)).pathname === '/metrics/export/all')
+  // No filters are sent: the file has every department, metric, and week
+  expect(new URL(String(exportCall?.[0])).search).toBe('')
+  expect(authHeaderFor(fetchMock, '/metrics/export/all')).toBe(`Basic ${btoa('leader:pass123')}`)
+})
+
 test('upload shows readable messages for FastAPI validation errors', async () => {
   mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/uploads': {
       body: { detail: [{ loc: ['body', 'file'], msg: 'Field required', type: 'missing' }] },
       status: 422,
@@ -341,7 +374,7 @@ test('upload shows readable messages for FastAPI validation errors', async () =>
 })
 
 test('admins must choose a department before uploading; there is no default', async () => {
-  mockFetch({ '/health': { body: { status: 'ok', database: 'connected' } } })
+  mockFetch({})
   await signIn()
   await screen.findByRole('option', { name: 'Retriever Essentials' })
 
@@ -364,7 +397,6 @@ const CAREER_CENTER_METRICS = [
 
 test('dashboard adds departments together and filters to one', async () => {
   mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/metrics': { body: [...METRICS, ...CAREER_CENTER_METRICS] },
   })
   await signIn()
@@ -385,7 +417,6 @@ test('dashboard adds departments together and filters to one', async () => {
 
 test('dashboard says so when a department has no data yet', async () => {
   mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/metrics': { body: METRICS },
   })
   await signIn()
@@ -400,7 +431,6 @@ test('dashboard says so when a department has no data yet', async () => {
 test('contributors see their own department on the dashboard with no department filter', async () => {
   mockFetch({
     '/login/login': loginAs('staff', 'contributor', 2),
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/metrics': { body: CAREER_CENTER_METRICS },
   })
   renderAt('/login')
@@ -408,13 +438,14 @@ test('contributors see their own department on the dashboard with no department 
   await screen.findByRole('heading', { name: 'Upload CSV' })
   fireEvent.click(screen.getByRole('link', { name: 'Dashboard' }))
 
-  expect(await screen.findByText('Weekly service activity for Career Center.')).toBeInTheDocument()
+  expect(await screen.findByText(/Weekly service activity for Career Center\./)).toBeInTheDocument()
   expect(screen.queryByLabelText('Department')).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Download CSV' })).not.toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: 'Download all data' })).not.toBeInTheDocument()
 })
 
 test('upload sends the chosen department', async () => {
   const fetchMock = mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     '/uploads': { body: { rows_inserted: 4 } },
   })
   await signIn()
@@ -436,7 +467,6 @@ test('upload sends the chosen department', async () => {
 test('contributors upload only to their own department', async () => {
   mockFetch({
     '/login/login': loginAs('staff', 'contributor', 2),
-    '/health': { body: { status: 'ok', database: 'connected' } },
   })
   renderAt('/login')
   submitLogin('staff', 'pass123')
@@ -447,9 +477,53 @@ test('contributors upload only to their own department', async () => {
   expect(select).toBeDisabled()
 })
 
+const UPLOAD_HISTORY = [{
+  id: 7,
+  filename: 'weekly-metrics.csv',
+  office_name: 'Career Center',
+  uploader_username: 'staff',
+  uploaded_at: '2026-11-29T13:00:00Z',
+  rows_inserted: 4,
+  status: 'completed',
+}]
+
+test('admin can confirm an undo and see the batch marked undone', async () => {
+  const fetchMock = mockFetch({
+    '/uploads': { body: UPLOAD_HISTORY },
+    'POST /uploads/7/undo': { body: null, status: 204 },
+  })
+  const confirm = vi.fn().mockReturnValueOnce(false).mockReturnValueOnce(true)
+  vi.stubGlobal('confirm', confirm)
+  await signIn()
+  fireEvent.click(screen.getByRole('link', { name: 'Upload history' }))
+
+  const row = (await screen.findByRole('rowheader', { name: 'weekly-metrics.csv' })).closest('tr')!
+  expect(within(row).getByText('4')).toBeInTheDocument()
+  const undo = within(row).getByRole('button', { name: 'Undo upload weekly-metrics.csv' })
+  fireEvent.click(undo)
+  expect(fetchMock.mock.calls.some(([input]) => String(input).endsWith('/undo'))).toBe(false)
+  fireEvent.click(undo)
+
+  expect(await within(row).findByText('Undone')).toBeInTheDocument()
+  expect(within(row).queryByRole('button')).not.toBeInTheDocument()
+  expect(authHeaderFor(fetchMock, '/uploads/7/undo')).toBe(`Basic ${btoa('admin:secret')}`)
+})
+
+test('a contributor can see upload history without undo controls', async () => {
+  mockFetch({
+    '/login/login': loginAs('staff', 'contributor', 2),
+    '/uploads': { body: UPLOAD_HISTORY },
+  })
+  renderAt('/login')
+  submitLogin('staff', 'pass123')
+  fireEvent.click(await screen.findByRole('link', { name: 'Upload history' }))
+
+  expect(await screen.findByRole('rowheader', { name: 'weekly-metrics.csv' })).toBeInTheDocument()
+  expect(screen.queryByRole('button', { name: /^Undo upload/ })).not.toBeInTheDocument()
+})
+
 test('admins see the Departments page and can add one', async () => {
   mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     'POST /offices': { body: { id: 3, name: 'Counseling Center' }, status: 201 },
   })
   await signIn()
@@ -465,7 +539,6 @@ test('admins see the Departments page and can add one', async () => {
 
 test('deleting a department in use shows why it was refused', async () => {
   mockFetch({
-    '/health': { body: { status: 'ok', database: 'connected' } },
     'DELETE /offices/1': {
       body: { detail: "This department has uploaded data, so it can't be deleted" },
       status: 409,

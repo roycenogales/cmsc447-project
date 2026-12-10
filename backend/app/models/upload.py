@@ -12,9 +12,12 @@ class Upload(Base):
     __tablename__ = "uploads"
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    # Nullable until tied to an office
-    office_id: Mapped[int | None] = mapped_column(ForeignKey("offices.id"))
+    # Display names are stored with the upload so history survives department and account changes.
+    office_id: Mapped[int | None] = mapped_column(ForeignKey("offices.id", ondelete="SET NULL"))
+    office_name: Mapped[str | None] = mapped_column(String(255))
+    uploader_username: Mapped[str | None] = mapped_column(String(50))
     filename: Mapped[str] = mapped_column(String(255))
+    rows_inserted: Mapped[int] = mapped_column(server_default="0")
     status: Mapped[str] = mapped_column(String(50), default="pending")
     uploaded_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.now()

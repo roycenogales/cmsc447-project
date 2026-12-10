@@ -129,8 +129,8 @@ export default function UsersPage() {
   return (
     <section className="admin-page">
       <h2>Users</h2>
-      <p className="admin-description">
-        Create accounts and choose what each person can do.
+      <p className="page-description">
+        Create accounts, assign roles and departments, and manage who can access the dashboard.
       </p>
 
       {/* Create account */}
