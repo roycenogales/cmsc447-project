@@ -6,6 +6,7 @@ import RequireAuth from './components/RequireAuth'
 import DashboardPage from './pages/DashboardPage'
 import DepartmentsPage from './pages/DepartmentsPage'
 import LoginPage from './pages/LoginPage'
+import UploadHistoryPage from './pages/UploadHistoryPage'
 import UploadPage from './pages/UploadPage'
 import UsersPage from './pages/UsersPage'
 
@@ -27,6 +28,14 @@ export default function App() {
             element={
               <RequireAuth roles={UPLOAD_ROLES}>
                 <UploadPage />
+              </RequireAuth>
+            }
+          />
+          <Route
+            path="/upload-history"
+            element={
+              <RequireAuth roles={UPLOAD_ROLES}>
+                <UploadHistoryPage />
               </RequireAuth>
             }
           />

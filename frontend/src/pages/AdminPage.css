@@ -3,11 +3,6 @@
   padding: 24px;
 }
 
-.admin-description {
-  color: #555;
-  margin-bottom: 24px;
-}
-
 /* Shared by the admin pages (Users, Departments). Like the dashboard cards: always white */
 .admin-card {
   padding: 24px;

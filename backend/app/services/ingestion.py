@@ -12,9 +12,10 @@ from dataclasses import dataclass
 from datetime import date
 
 from sqlalchemy import select, tuple_
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.models import WeeklyMetric
+from app.models import Office, Upload, WeeklyMetric
 
 REQUIRED_COLUMNS = ("week_start", "demographic_group", "metric", "count")
 MAX_UPLOAD_BYTES = 5 * 1024 * 1024
@@ -56,27 +57,49 @@ class MetricRow:
         return (self.week_start, self.demographic_group, self.metric)
 
 
-def ingest_metrics_csv(db: Session, filename: str | None, content: bytes, office_id: int) -> int:
-    """Validate the whole file, then insert every row for one office in one transaction.
+def ingest_metrics_csv(
+    db: Session, filename: str | None, content: bytes, office: Office, uploader_username: str
+) -> int:
+    """Validate the file, then save its upload record and metric rows in one transaction.
 
     All-or-nothing: raises CsvValidationError and inserts nothing if any row is bad
     or duplicates data that's already loaded. Returns the number of rows inserted.
     """
     rows = parse_metrics_csv(filename, content)
+    office_id = office.id
     _reject_existing_rows(db, rows, office_id)
 
-    db.add_all(
-        WeeklyMetric(
-            office_id=office_id,
-            week_start=r.week_start,
-            demographic_group=r.demographic_group,
-            metric=r.metric,
-            count=r.count,
-        )
-        for r in rows
+    upload = Upload(
+        office_id=office_id,
+        office_name=office.name,
+        uploader_username=uploader_username,
+        filename=(filename or "")[:255],
+        rows_inserted=len(rows),
+        status="completed",
     )
     try:
+        db.add(upload)
+        db.flush()
+        db.add_all(
+            WeeklyMetric(
+                office_id=office_id,
+                upload_id=upload.id,
+                week_start=row.week_start,
+                demographic_group=row.demographic_group,
+                metric=row.metric,
+                count=row.count,
+            )
+            for row in rows
+        )
         db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", None)
+        if constraint != "uq_weekly_metrics_office_week_group_metric":
+            raise
+        # A concurrent upload can save the same rows after our initial duplicate check.
+        _reject_existing_rows(db, rows, office_id)
+        raise CsvValidationError([CsvError("Another upload contained the same metric rows. Try again.")]) from exc
     except Exception:
         db.rollback()
         raise
@@ -180,7 +203,7 @@ def _parse_row(row_number: int, record: dict[str, str], errors: list[CsvError]) 
         except ValueError:
             pass
     if week_start is None:
-        fail("week_start", f"'{raw_date}' is not a valid date (expected YYYY-MM-DD)")
+        fail("week_start", f"Invalid date '{raw_date}' (expected YYYY-MM-DD)")
 
     for column in ("demographic_group", "metric"):
         if not record[column]:

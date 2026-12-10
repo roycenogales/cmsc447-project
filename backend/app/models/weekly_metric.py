@@ -21,6 +21,7 @@ class WeeklyMetric(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     # The department this count belongs to, chosen when uploading
     office_id: Mapped[int] = mapped_column(ForeignKey("offices.id"))
+    upload_id: Mapped[int | None] = mapped_column(ForeignKey("uploads.id"), index=True)
     week_start: Mapped[date] = mapped_column(Date)
     metric: Mapped[str] = mapped_column(String(100))
     demographic_group: Mapped[str] = mapped_column(String(100))

@@ -2,12 +2,14 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   ApiError,
+  downloadAllMetricsCsv,
+  downloadMetricsCsv,
   getMetrics,
   isAbortError,
   listOffices
 } from '../api/client'
 import type { Office, WeeklyMetric } from '../api/types'
-import { useAuth } from '../auth/AuthContext'
+import { EXPORT_ROLES, useAuth } from '../auth/AuthContext'
 import DonutChart from '../components/charts/DonutChart'
 import StackedWeekBars from '../components/charts/StackedWeekBars'
 import TrendChart from '../components/charts/TrendChart'
@@ -57,6 +59,9 @@ export default function DashboardPage() {
   const [metrics, setMetrics] = useState<WeeklyMetric[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  // Which download is being prepared, if any
+  const [exporting, setExporting] = useState<'' | 'filtered' | 'all'>('')
+  const [exportError, setExportError] = useState('')
 
   const [offices, setOffices] = useState<Office[]>([])
   // 'all' or a department id
@@ -164,14 +169,38 @@ export default function DashboardPage() {
       ? `Week of ${formatWeekLong(weekValues[0].week)}`
       : `${formatWeekLong(weekValues[0].week)} – ${formatWeekLong(latest.week)}`
 
+  async function saveCsv(kind: 'filtered' | 'all') {
+    setExporting(kind)
+    setExportError('')
+    try {
+      const csv = kind === 'all'
+        ? await downloadAllMetricsCsv()
+        : await downloadMetricsCsv(currentMetric, currentFrom, currentTo, selectedOffice)
+      const url = URL.createObjectURL(csv)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = kind === 'all'
+        ? 'retriever-essentials-all-metrics.csv'
+        : 'retriever-essentials-metrics.csv'
+      document.body.append(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 0)
+    } catch (caught: unknown) {
+      setExportError(caught instanceof Error ? caught.message : 'Could not download metrics.')
+    } finally {
+      setExporting('')
+    }
+  }
+
   return (
     <section className="dashboard-page">
       <h2>Retriever Essentials Dashboard</h2>
 
-      <p className="dashboard-description">
-        {!canPickDepartment && officeName(user?.officeId)
-          ? `Weekly service activity for ${officeName(user?.officeId)}.`
-          : 'View weekly service activity and compare reported metrics.'}
+      <p className="page-description">
+        {canPickDepartment
+          ? 'Explore weekly service activity across departments. Filter charts and totals by department, metric, or week.'
+          : `Weekly service activity for ${officeName(user?.officeId) ?? 'your department'}. Use the metric and week filters to explore trends.`}
       </p>
 
       {/* Loading state */}
@@ -267,7 +296,32 @@ export default function DashboardPage() {
                 ))}
               </select>
             </label>
+
+            {user && EXPORT_ROLES.includes(user.role) && (
+              <>
+                <button
+                  type="button"
+                  className="dashboard-export"
+                  disabled={exporting !== '' || rows.length === 0}
+                  onClick={() => saveCsv('filtered')}
+                  title="Download the metric, department, and weeks selected above"
+                >
+                  {exporting === 'filtered' ? 'Preparing CSV...' : 'Download CSV'}
+                </button>
+                <button
+                  type="button"
+                  className="dashboard-export"
+                  disabled={exporting !== ''}
+                  onClick={() => saveCsv('all')}
+                  title="Download every uploaded row for all departments, metrics, and weeks"
+                >
+                  {exporting === 'all' ? 'Preparing CSV...' : 'Download all data'}
+                </button>
+              </>
+            )}
           </div>
+
+          {exportError && <p role="alert" className="dashboard-error">{exportError}</p>}
 
           {officeRows.length === 0 && (
             <p role="status">
